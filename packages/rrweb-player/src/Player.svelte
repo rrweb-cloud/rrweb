@@ -121,7 +121,22 @@
   // color of inactive periods indicator
   export let inactiveColor: NonNullable<RRwebPlayerOptions['props']['inactiveColor']> = '#D4D4D4';
 
+  export let showSkipIndicator: NonNullable<RRwebPlayerOptions['props']['showSkipIndicator']> = false;
   let replayer: Replayer;
+  // Pausing or stalling can suspend a skip without another skip-start on resume. Read both machines.
+  let skipping = false;
+  const syncSkip = () => {
+    const state = replayer.service.state;
+    skipping = replayer.speedService.state.matches('skipping') &&
+      !state.matches('paused') && !state.matches('stalled');
+  };
+  $: if (replayer) {
+    replayer.off('state-change', syncSkip);
+    if (showSkipIndicator) {
+      syncSkip();
+      replayer.on('state-change', syncSkip);
+    }
+  }
   let shownCaption: CaptionSet | undefined;
   let captionsCovered = false;
   $: caption = resolveCaptionStyle(captionStyle).style;
@@ -481,6 +496,7 @@
     replayer?.off('state-change', syncPlayback);
     frameObserver?.disconnect();
     fullscreenObserver?.disconnect();
+    replayer?.off('state-change', syncSkip);
     fullscreenListener && fullscreenListener();
   });
 </script>
@@ -587,6 +603,32 @@
   .rr-player--click-to-play .rr-player__caption {
     pointer-events: none;
     user-select: none;
+  }
+
+  .rr-player__skip-indicator {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 15%);
+    pointer-events: none;
+  }
+
+  .rr-player__skip-indicator > span {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #222;
+    color: #fff;
+    font: 32px/1 system-ui, sans-serif;
+  }
+
+  .rr-player__skip-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .rr-player__caption {
@@ -700,6 +742,16 @@
       bind:this={frame}
       {style}
     />
+    {#if showSkipIndicator}
+      {#if skipping}
+        <div class="rr-player__skip-indicator" aria-hidden="true">
+          <span>⏩︎</span>
+        </div>
+      {/if}
+      <div class="rr-player__skip-status" role="status">
+        {skipping ? 'Skipping inactivity' : ''}
+      </div>
+    {/if}
     {#if showPlayOverlay && (paused || (!hasPlaybackControl && playback !== 'live'))}
       <div class="rr-player__play-overlay">
         <button type="button" tabindex={hasPlaybackControl ? -1 : undefined}

@@ -28,6 +28,7 @@ import type {
   Mirror as RRDOMMirror,
 } from 'rrdom';
 import * as mittProxy from 'mitt';
+import { adaptiveSkipSpeed } from './inactivity';
 import { Timer, addDelay, getEarliestTimestamp } from './timer';
 import { drawTaperedTrail, SmoothReplay, type CastPhase } from './smooth';
 import {
@@ -149,6 +150,10 @@ type CursorJob =
   // Wait for layout before reading computed cursor styles.
   | { kind: 'awaiting-paint'; timeout: ReturnType<typeof setTimeout> }
   | { kind: 'disposed' };
+
+function skipSpeedMode(config: playerConfig): 'classic' | 'adaptive' {
+  return config.adaptiveSkip === true ? 'adaptive' : 'classic';
+}
 
 function indicatesTouchDevice(e: eventWithTime) {
   return (
@@ -1093,10 +1098,19 @@ export class Replayer {
       return;
     }
     const payload = {
-      speed: Math.min(
-        Math.round((gapEndTimestamp - fromTimestamp) / SKIP_TIME_INTERVAL),
-        this.config.maxSpeed,
-      ),
+      speed:
+        skipSpeedMode(this.config) === 'adaptive'
+          ? adaptiveSkipSpeed(
+              gapEndTimestamp - fromTimestamp,
+              this.config.speed,
+              this.config.maxSpeed,
+            )
+          : Math.min(
+              Math.round(
+                (gapEndTimestamp - fromTimestamp) / SKIP_TIME_INTERVAL,
+              ),
+              this.config.maxSpeed,
+            ),
     };
     if (
       gapEndChanged ||
