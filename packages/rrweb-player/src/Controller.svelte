@@ -94,6 +94,7 @@
     seekPreviewOption,
   } from './timeline-options';
   import { activeSince, createTimelineIndex } from './timeline-index';
+  import type { CaptionSet } from './annotations';
 
   import {
     downloadFileName,
@@ -175,16 +176,16 @@
   const updateTimeline = createTimelineIndex();
   let inactiveThreshold = replayer.config.inactivePeriodThreshold;
   let timeline = updateTimeline(replayer.events, inactiveThreshold);
-  export let captionText: string | undefined = undefined;
-  let activeCaptionText: string | undefined;
+  export let shownCaption: CaptionSet | undefined = undefined;
+  let activeCaption: CaptionSet | undefined;
   let showMarkers = true;
   let timelineMarkerDismissalVersion = 0;
   function dismissTimelineMarkersOnEscape(event: KeyboardEvent) {
     if (event.key === 'Escape') timelineMarkerDismissalVersion += 1;
   }
-  $: captionText = showCaptions ? activeCaptionText : undefined;
+  $: shownCaption = showCaptions ? activeCaption : undefined;
   // Index changes and seeks reconcile state; playback updates come from annotation events.
-  $: activeCaptionText = resolveCaption(timeline);
+  $: activeCaption = resolveCaption(timeline);
 
   let captionUpdatePending = false;
 
@@ -208,11 +209,15 @@
 
   function resolveCaption(index: ReturnType<typeof updateTimeline>) {
     captionUpdatePending = false;
-    return getActiveCaption(index.captions, Math.max(0, playhead()))?.text;
+    return getActiveCaption(index.captions, Math.max(0, playhead()));
   }
 
   function restoreCaption(index: ReturnType<typeof updateTimeline>) {
-    activeCaptionText = resolveCaption(index);
+    const next = resolveCaption(index);
+    // Svelte treats every object assignment as a change, and Player updates
+    // on each one; playback ticks must not reach it.
+    if (next?.start !== activeCaption?.start || next?.text !== activeCaption?.text)
+      activeCaption = next;
   }
 
   // Whether the recording has captions. A streamed caption can be cast
@@ -258,7 +263,26 @@
   /** Whether a marker preview or panel covers the caption area. */
   export let captionsCovered = false;
   let markerCaptionsCovered = false;
-  $: captionsCovered = markerCaptionsCovered;
+  $: captionsCovered = markerCaptionsCovered || basicCovering;
+  // Basic markers report whether their panel covers the captions, by marker.
+  // A marker that is no longer shown takes its report with it, so it starts
+  // uncovered when it returns.
+  let basicCaptionsCovered: Record<string, boolean> = Object.create(null);
+  $: basicCaptionsCovered = shownOnly(basicCaptionsCovered, displayMarkers);
+  function shownOnly(reports: Record<string, boolean>, shown: readonly DisplayTimelineMarker[]) {
+    const keys = new Set(shown.map(markerKey));
+    const gone = Object.keys(reports).filter((key) => !keys.has(key));
+    if (gone.length === 0) return reports;
+    const kept: Record<string, boolean> = Object.create(null);
+    for (const key of Object.keys(reports)) if (keys.has(key)) kept[key] = reports[key];
+    return kept;
+  }
+  $: basicCovering = Object.values(basicCaptionsCovered).some(Boolean);
+  // A hidden controller unmounts every marker panel, so none covers captions.
+  $: if (!showController) {
+    markerCaptionsCovered = false;
+    basicCaptionsCovered = Object.create(null);
+  }
   $: hasMarkerLayer = !!modules.markers && displayMarkers.length > 0;
   $: if (!hasMarkerLayer) {
     markerCaptionsCovered = false;
@@ -1564,8 +1588,9 @@
           />
         {/each}
         {#if !modules.markers}
-          {#each displayMarkers as marker}
+          {#each displayMarkers as marker (markerKey(marker))}
             <CustomEventMarker
+              bind:coversCaptions={basicCaptionsCovered[markerKey(marker)]}
               dismissalVersion={timelineMarkerDismissalVersion}
               name={markerLabel(marker)}
               text={marker.text}

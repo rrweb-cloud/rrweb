@@ -9,7 +9,16 @@
   export let dismissalVersion = 0;
 
   const dispatch = createEventDispatcher<{ seek: void; 'focus-timeline': void }>();
+  /** Whether this marker's panel is open over the captions. */
+  export let coversCaptions = false;
   let dismissed = false;
+  let hovered = false;
+  let focused = false;
+  // Set as each change happens, so a seek in the same tick sees it.
+  function update(change: () => void) {
+    change();
+    coversCaptions = (hovered || focused) && !dismissed;
+  }
   let marker: HTMLButtonElement;
   let panel: HTMLDivElement;
   $: if (dismissalVersion) dismiss();
@@ -19,7 +28,7 @@
       if (disabled) dispatch('focus-timeline');
       else marker.focus();
     }
-    dismissed = true;
+    update(() => (dismissed = true));
   }
   $: alignment =
     parseFloat(position) < 20 ? 'left' :
@@ -27,7 +36,16 @@
 
 </script>
 
-<div class="rr-custom-event-container" style:left={position}>
+<!-- Hover is tracked only to report the panel covering captions; the button is the control. -->
+<!-- svelte-ignore a11y-no-static-element-interactions -->
+<div
+  class="rr-custom-event-container"
+  style:left={position}
+  on:mouseenter={() => update(() => (hovered = true))}
+  on:mouseleave={() => update(() => (hovered = false))}
+  on:focusin={() => update(() => (focused = true))}
+  on:focusout={() => update(() => (focused = false))}
+>
   <button
     bind:this={marker}
     type="button"
@@ -36,8 +54,8 @@
     aria-haspopup="dialog"
     {disabled}
     on:click|stopPropagation={() => dispatch('seek')}
-    on:mouseenter={() => dismissed = false}
-    on:focus={() => dismissed = false}
+    on:mouseenter={() => update(() => (dismissed = false))}
+    on:focus={() => update(() => (dismissed = false))}
   >
     <span class="rr-custom-event__tick" style:background />
   </button>

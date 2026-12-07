@@ -16,6 +16,7 @@ import Player from '../src/Player.svelte';
 import PublicPlayer from '../src/main';
 import * as annotations from '../src/annotations';
 import { formatTime } from '../src/utils';
+import { toolbar } from '../src/toolbar';
 
 const start = 1700000000000;
 const annotation = (offset: number, text: string): eventWithTime => ({
@@ -107,6 +108,23 @@ async function toolbarSwitch(label: 'Captions' | 'Timeline markers') {
     `[role="switch"][aria-label="${label}"]`,
   );
 }
+// The basic markers report hovers on their container. The markers module's
+// caption lift runs in a real browser, in captions.browser.mjs.
+const mountBasicMarkers = (props = {}) => mount({ modules: {}, ...props });
+const markerContainer = () =>
+  target.querySelector('.rr-custom-event-container')!;
+const coverCaptions = () =>
+  markerContainer().dispatchEvent(new Event('mouseenter'));
+const uncoverCaptions = () =>
+  markerContainer().dispatchEvent(new Event('mouseleave'));
+const raised = () =>
+  target
+    .querySelector('.rr-player__caption')
+    ?.classList.contains('rr-player__caption--raised');
+const twoCaptions = () =>
+  [...recording(), annotation(3000, 'Next caption')].sort(
+    (a, b) => a.timestamp - b.timestamp,
+  );
 function click(selector: string) {
   const element = target.querySelector(selector);
   expect(element).toBeInstanceOf(HTMLElement);
@@ -3506,6 +3524,246 @@ describe('player annotations', () => {
     await tick();
     expect(target.querySelector('.rr-player__caption')).toBeNull();
     expect(target.querySelector('[title="annotation"]')).toBeNull();
+  });
+
+  it('keeps the default caption look without captionStyle', async () => {
+    const player = await mount();
+    player.goto(2000, false);
+    await tick();
+    const caption = target.querySelector<HTMLElement>('.rr-player__caption');
+    expect(caption?.className).toBe('rr-player__caption');
+    expect(caption?.getAttribute('style')).toBeFalsy();
+  });
+
+  it('keeps the default caption look when no captionStyle value is usable', async () => {
+    const player = await mountBasicMarkers({
+      captionStyle: { position: 'middle', color: undefined },
+    });
+    player.goto(2000, false);
+    await tick();
+    expect(target.querySelector('.rr-player__caption')?.className).toBe(
+      'rr-player__caption',
+    );
+    coverCaptions();
+    await tick();
+    expect(raised()).toBe(true);
+  });
+
+  it('applies captionStyle position, size, colors and outline', async () => {
+    const player = await mount({
+      captionStyle: {
+        position: 'top-right',
+        fontSize: '24px',
+        color: 'yellow',
+        background: 'transparent',
+        outline: 'black',
+      },
+    });
+    player.goto(2000, false);
+    await tick();
+    const caption = target.querySelector<HTMLElement>('.rr-player__caption');
+    expect(caption?.classList.contains('rr-player__caption--top')).toBe(true);
+    expect(caption?.classList.contains('rr-player__caption--right')).toBe(true);
+    expect(caption?.classList.contains('rr-player__caption--left')).toBe(false);
+    expect(caption?.parentElement?.style.fontSize).toBe('24px');
+    expect(caption?.style.color).toBe('yellow');
+    expect(caption?.style.background).toBe('transparent');
+    expect(caption?.style.textShadow).toContain('black');
+    expect(caption?.textContent).toBe('Click Save\n<b>project</b>');
+
+    player.$set({ captionStyle: { position: 'left' } });
+    await tick();
+    expect(caption?.classList.contains('rr-player__caption--middle')).toBe(
+      true,
+    );
+    expect(caption?.classList.contains('rr-player__caption--left')).toBe(true);
+    expect(caption?.classList.contains('rr-player__caption--top')).toBe(false);
+    expect(caption?.style.color).toBe('');
+  });
+
+  describe('caption lift', () => {
+    const bottom = { captionStyle: { position: 'bottom' } };
+
+    it.each([
+      { name: 'default', props: {} },
+      { name: 'styled', props: bottom },
+    ])('lifts a $name bottom caption when a marker panel covers it', async ({ props }) => {
+      const player = await mountBasicMarkers(props);
+      player.goto(2000, false);
+      await tick();
+      expect(raised()).toBe(false);
+      coverCaptions();
+      await tick();
+      expect(raised()).toBe(true);
+    });
+
+    it('keeps the caption lifted after the panel closes', async () => {
+      const player = await mountBasicMarkers(bottom);
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      uncoverCaptions();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await tick();
+      expect(raised()).toBe(true);
+    });
+
+    it('shows the next caption in its normal position', async () => {
+      vi.useFakeTimers({
+        toFake: [
+          'setTimeout',
+          'clearTimeout',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'Date',
+          'performance',
+        ],
+      });
+      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      uncoverCaptions();
+      await tick();
+      player.play();
+      await vi.advanceTimersByTimeAsync(1500);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(false);
+    });
+
+    it('resets the lift when a seek shows another caption', async () => {
+      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      uncoverCaptions();
+      player.goto(3500, false);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(false);
+    });
+
+    it('never moves a caption styled at the top', async () => {
+      const player = await mountBasicMarkers({ captionStyle: { position: 'top' } });
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      expect(raised()).toBe(false);
+    });
+
+    it('does not lift for a dismissed panel', async () => {
+      const player = await mountBasicMarkers(bottom);
+      player.goto(2000, false);
+      await tick();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await tick();
+      coverCaptions();
+      await tick();
+      expect(raised()).toBe(false);
+    });
+
+    it('keeps a panel covering the captions when the host updates the player', async () => {
+      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      // New features rebuild the list of shown markers.
+      player.$set({ features: { jump: {} } });
+      await tick();
+      player.goto(3500, false);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(true);
+    });
+
+    it('keeps an open panel with its marker when an earlier marker streams in', async () => {
+      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      player.goto(2000, false);
+      await tick();
+      const open = target.querySelector<HTMLButtonElement>(
+        'button[aria-label^="Timeline marker: Click Save"]',
+      )!;
+      open.focus();
+      await tick();
+      expect(raised()).toBe(true);
+      player.addEvent(timelineMarker(1000, 'Earlier marker'));
+      await vi.waitFor(() =>
+        expect(
+          target.querySelectorAll('.rr-custom-event-container'),
+        ).toHaveLength(2),
+      );
+      expect(
+        (document.activeElement as HTMLElement).getAttribute('aria-label'),
+      ).toMatch(/^Timeline marker: Click Save/);
+      player.goto(3500, false);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(true);
+      (document.activeElement as HTMLButtonElement).click();
+      expect(player.getReplayer().getCurrentTime()).toBe(2000);
+    });
+
+    it('stops lifting when the viewer hides the marker under the pointer', async () => {
+      const player = await mount({
+        ...bottom,
+        events: twoCaptions(),
+        modules: { toolbar },
+        features: { toolbar: true },
+      });
+      player.goto(2000, false);
+      await tick();
+      coverCaptions();
+      await tick();
+      expect(raised()).toBe(true);
+      const markersSwitch = await toolbarSwitch('Timeline markers');
+      markersSwitch!.click();
+      await tick();
+      expect(target.querySelector('.rr-custom-event-container')).toBeNull();
+      markersSwitch!.click();
+      await tick();
+      player.goto(3500, false);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(false);
+    });
+
+    it.each([
+      { name: 'markers module', mountWith: mount },
+      { name: 'basic markers', mountWith: mountBasicMarkers },
+    ])('stops lifting when the controller hides an open panel ($name)', async ({ mountWith }) => {
+      const player = await mountWith({ ...bottom, events: twoCaptions() });
+      player.goto(2000, false);
+      await tick();
+      target
+        .querySelector<HTMLButtonElement>('button[aria-label^="Timeline marker: "]')!
+        .focus();
+      await tick();
+      expect(raised()).toBe(true);
+      player.$set({ showController: false });
+      await tick();
+      player.goto(3500, false);
+      await tick();
+      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+        'Next caption',
+      );
+      expect(raised()).toBe(false);
+    });
   });
 });
 

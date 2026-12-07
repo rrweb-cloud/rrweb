@@ -4,6 +4,7 @@ import { tick } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import Player from '../src/Player.svelte';
 import { stepZoom, type PlayerFeatures } from '../src/features';
+import { zoom } from '../src/zoom';
 
 let player: Player;
 let target: HTMLDivElement;
@@ -545,6 +546,55 @@ describe('replay zoom', () => {
     await tick();
     expect(replay().style.getPropertyValue('scale')).toBe('');
     expect(replay().style.getPropertyValue('translate')).toBe('');
+  });
+
+  // The markers module and, without it, the basic markers.
+  it.each([
+    { name: 'markers module', modules: undefined },
+    { name: 'basic markers', modules: { zoom } },
+  ])('keeps the zoom when Escape closes a marker panel ($name)', async ({ modules }) => {
+    await mount(
+      { zoom: {} },
+      {
+        modules,
+        events: [
+          {
+            type: EventType.Meta,
+            timestamp: 1000,
+            data: { href: 'https://example.com', width: 800, height: 600 },
+          },
+          {
+            type: EventType.Annotation,
+            timestamp: 2000,
+            data: { type: 'timelineMarker', text: 'Checkout' },
+          },
+          {
+            type: EventType.Custom,
+            timestamp: 3000,
+            data: { tag: 'end', payload: {} },
+          },
+        ],
+      },
+    );
+    player.setZoom(2);
+    await tick();
+    const marker = target.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Timeline marker: Checkout"]',
+    )!;
+    marker.focus();
+    await tick();
+    const escape = () =>
+      marker.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    escape();
+    await tick();
+    expect(replay().style.getPropertyValue('scale')).toBe('2');
+
+    // With the panel closed, Escape fits the replay again.
+    escape();
+    await tick();
+    expect(replay().style.getPropertyValue('scale')).toBe('');
   });
 
   it('leaves Escape in a player nested in a shadow root to that player', async () => {
