@@ -29,6 +29,10 @@ function validateFeatures(
     throw new Error(
       "Import toolbar from 'rrweb-player/toolbar' and pass it in modules.",
     );
+  if (features?.zoom && !modules.zoom)
+    throw new Error(
+      "Import zoom from 'rrweb-player/zoom' and pass it in modules.",
+    );
   if (!modules.markers && markersOption(timeline?.markers).kind === 'on')
     throw missingMarkers();
   return features;

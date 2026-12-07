@@ -1259,7 +1259,9 @@ describe('player transport', () => {
 
     expect(surface.getAttribute('aria-label')).toBe('Live replay');
     expect(surface.disabled).toBe(true);
+    const play = vi.spyOn(player.getReplayer(), 'play');
     surface.click();
+    expect(play).not.toHaveBeenCalled();
     expect(player.getReplayer().service.state.matches('live')).toBe(true);
   });
 
@@ -1357,6 +1359,7 @@ describe('player transport', () => {
             items: [{ id: 'host', timeOffset: 1000, text: 'Host note' }],
           },
         },
+        zoom: {},
       },
     });
     expect(
@@ -1367,6 +1370,7 @@ describe('player transport', () => {
     expect(
       target.querySelector('[aria-label^="Timeline marker: Host note. "]'),
     ).not.toBeNull();
+    expect(target.querySelector('[aria-label="Zoom"]')).not.toBeNull();
     player.$set({ features: undefined });
     await tick();
     expect(
@@ -1377,6 +1381,7 @@ describe('player transport', () => {
     expect(target.querySelector('[aria-label="Download"]')).toBeNull();
     expect(target.querySelector('.rr-inactive-period')).toBeNull();
     expect(target.querySelector('.rr-progress--preview')).toBeNull();
+    expect(target.querySelector('[aria-label="Zoom"]')).toBeNull();
   });
 
   it('leaves keys alone for an input in the closed root of a tabbable div', async () => {

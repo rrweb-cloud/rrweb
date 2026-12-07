@@ -72,6 +72,16 @@
         "types": "./dist/markers.d.cts",
         "default": "./dist/markers.cjs"
       }
+    },
+    "./zoom": {
+      "import": {
+        "types": "./dist/zoom.d.ts",
+        "default": "./dist/zoom.js"
+      },
+      "require": {
+        "types": "./dist/zoom.d.cts",
+        "default": "./dist/zoom.cjs"
+      }
     }
   },
   "files": [

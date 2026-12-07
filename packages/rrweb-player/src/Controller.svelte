@@ -25,6 +25,43 @@
     }
     return route;
   }
+
+  export type Ownership =
+    | { kind: 'owned'; player: HTMLElement }
+    | { kind: 'outside-player' };
+
+  export function playerOf(node: Node): Ownership {
+    for (
+      let current: Node | null = node;
+      current;
+      current =
+        current.parentNode ??
+        ((current as ShadowRoot).host as Node | undefined) ??
+        null
+    ) {
+      if (current instanceof HTMLElement && players.has(current))
+        return { kind: 'owned', player: current };
+    }
+    return { kind: 'outside-player' };
+  }
+
+  export function keyOwner(event: Event): Ownership {
+    const owner = routes.get(event)?.owner;
+    if (owner?.kind === 'player') return { kind: 'owned', player: owner.element };
+    const nearest = event
+      .composedPath()
+      .find(
+        (node): node is HTMLElement =>
+          node instanceof HTMLElement && players.has(node),
+      );
+    return nearest
+      ? { kind: 'owned', player: nearest }
+      : { kind: 'outside-player' };
+  }
+
+  export function owns(ownership: Ownership, player: HTMLElement) {
+    return ownership.kind === 'owned' && ownership.player === player;
+  }
 </script>
 
 <script lang="ts">
@@ -128,6 +165,12 @@
   const dispatch = createEventDispatcher();
 
   export let replayer: Replayer;
+  export let maxZoom = 1;
+  export let zoom = 1;
+  export let trueZoom = 1;
+  export let trueSize = false;
+  export let trueSizeMark = true;
+  export let followCursor = true;
   export let showCaptions = true;
   const updateTimeline = createTimelineIndex();
   let inactiveThreshold = replayer.config.inactivePeriodThreshold;
@@ -1560,6 +1603,7 @@
     {#if toolbar.kind === 'compact' && modules.toolbar}
       <svelte:component this={modules.toolbar}
         bind:visible={toolbarVisible}
+        zoomControl={modules.zoom?.Control}
         recordingStartTime={toolbar.recordingStartTime}
         jumpButtons={jumpOptions.buttons}
         jumpShortcuts={jumpOptions.keyboard !== 'off' && !live}
@@ -1584,6 +1628,13 @@
         {speedOption}
         captions={showCaptions}
         markers={showMarkers}
+        {maxZoom}
+        {trueZoom}
+        {zoom}
+        {trueSize}
+        {trueSizeMark}
+        on:zoom
+        bind:followCursor
         bind:skipInactive
         on:toggle={toggle}
         on:fullscreen={() => dispatch('fullscreen')}
