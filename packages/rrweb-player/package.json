@@ -1,6 +1,6 @@
 {
   "name": "rrweb-player",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
@@ -16,11 +16,11 @@
   },
   "dependencies": {
     "@tsconfig/svelte": "^1.0.0",
-    "@rrweb/replay": "^2.3.1",
-    "@rrweb/packer": "^2.3.1",
-    "@rrweb/types": "^2.3.1",
+    "@rrweb/replay": "^2.4.0",
+    "@rrweb/packer": "^2.4.0",
+    "@rrweb/types": "^2.4.0",
     "svelte": "5.58.1",
-    "rrweb-snapshot": "^2.3.1"
+    "rrweb-snapshot": "^2.4.0"
   },
   "scripts": {
     "dev": "concurrently --kill-others-on-fail 'vite build --watch' 'vite build --watch --mode core'",
