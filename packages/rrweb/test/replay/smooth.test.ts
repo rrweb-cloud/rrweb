@@ -626,6 +626,7 @@ describe('Replayer', () => {
       mouse: { style: {} },
       drawMouseTail,
       hoverElements: () => undefined,
+      scheduleCursor: () => undefined,
     };
     (
       Replayer.prototype as unknown as {
@@ -647,6 +648,7 @@ describe('Replayer', () => {
       isStalled: () => false,
       registerEvent: () => order.push('registered'),
       getCastFn: () => () => undefined,
+      isUserInteraction: () => false,
       timer: {},
       smooth: {
         added: (event: unknown) =>

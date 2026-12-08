@@ -636,7 +636,9 @@
       replayer.play();
       finished = false;
     } else {
-      replayer.play(compressing ? playhead() : currentTime);
+      // The displayed time is sampled once a frame and can lag far behind
+      // during a skip, so resume from the replay's own clock.
+      replayer.play(playhead());
     }
   };
 
