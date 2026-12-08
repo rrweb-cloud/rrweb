@@ -995,9 +995,6 @@
     highlightShortcut(controls.querySelector<HTMLElement>(`[data-rr-jump="${direction}"]`));
   }
 
-  // Keep the seek preview consistent with the position the track accepts.
-  $: trackDisabled = speedState === 'skipping';
-
   // Keep screen coordinates so a changed time mapping or a marker moving under the pointer
   // updates the preview.
   type TrackPointer =
@@ -1008,25 +1005,19 @@
   type Preview =
     | {
         kind: 'hidden';
-        reason: 'off' | 'track-disabled' | 'outside' | 'on-marker' | 'awaiting-move';
+        reason: 'off' | 'outside' | 'on-marker' | 'awaiting-move';
       }
     | { kind: 'pointer'; position: number };
   type PointerTime = { kind: 'away' } | { kind: 'over-track'; time: number };
   // Chapters thicken under the pointer whether or not the seek preview is
   // drawn, so the pointer is followed for either.
   $: tracksPointer = seekPreview || shownChapters.length > 0;
-  const previewOf = (
-    on: boolean,
-    disabled: boolean,
-    at: TrackPointer,
-  ): Preview =>
-    disabled
-      ? { kind: 'hidden', reason: 'track-disabled' }
-      : !on
-        ? { kind: 'hidden', reason: 'off' }
-        : at.kind === 'on-track'
-          ? { kind: 'pointer', position: at.position }
-          : { kind: 'hidden', reason: at.kind };
+  const previewOf = (on: boolean, at: TrackPointer): Preview =>
+    !on
+      ? { kind: 'hidden', reason: 'off' }
+      : at.kind === 'on-track'
+        ? { kind: 'pointer', position: at.position }
+        : { kind: 'hidden', reason: at.kind };
   // A change of mapping moves the markers under a still pointer: once they
   // are drawn, look again at what is under it.
   let mapping = compression.kind === 'on' ? compression.maxIdleShare : 'linear';
@@ -1056,7 +1047,7 @@
     }
   }
   $: mappingChanged(compression);
-  $: preview = previewOf(tracksPointer, trackDisabled, pointer);
+  $: preview = previewOf(tracksPointer, pointer);
   $: pointerTime = ((): PointerTime =>
     preview.kind === 'pointer'
       ? { kind: 'over-track', time: scale.positionToTime(preview.position) }
@@ -1136,7 +1127,6 @@
 
   /** Seeks to a point on the track, from 0 to 1. */
   function seekTo(fraction: number) {
-    if (trackDisabled) return;
     progressSlider.focus();
     goto(scale.positionToTime(Math.max(0, Math.min(1, fraction))));
   }
@@ -1153,9 +1143,6 @@
       if (jumpOptions.keyboard !== 'off' && !isLive() && !event.defaultPrevented &&
         !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)
         toggleWithSpace(event);
-      return;
-    }
-    if (trackDisabled) {
       return;
     }
     let timeOffset: number;
@@ -1420,9 +1407,6 @@
     outline: 2px solid rgb(73, 80, 246);
     outline-offset: 2px;
   }
-  .rr-progress.disabled {
-    cursor: not-allowed;
-  }
 
   /* With the seek preview, a taller invisible band around the thin track takes
      hover and clicks, so the preview is easy to bring up. */
@@ -1518,7 +1502,6 @@
       {/if}
       <div
         class="rr-progress"
-        class:disabled={trackDisabled}
         bind:this={progress}
         on:click={handleProgressClick}
         on:keydown={handleProgressKeydown}
@@ -1536,7 +1519,6 @@
           aria-valuemax={Math.floor(duration / 1000) * 1000}
           aria-valuenow={accessibleTime}
           aria-valuetext={`${formatTime(accessibleTime)} of ${formatTime(duration)}`}
-          aria-disabled={trackDisabled}
           on:keydown={handleProgressKeydown}
         />
         {#if timelineEntries.length}
@@ -1596,9 +1578,7 @@
               text={marker.text}
               background={timelineMarkerColor}
               position={`${markerPosition(marker.timeOffset)}%`}
-              disabled={trackDisabled}
               on:seek={() => goto(marker.timeOffset)}
-              on:focus-timeline={() => progressSlider.focus()}
             />
           {/each}
         {/if}
@@ -1728,9 +1708,8 @@
       {/if}
       {#each speedOption as s}
         <button
-          class:active={s === speed && speedState !== 'skipping'}
+          class:active={s === speed}
           on:click={() => setSpeed(s)}
-          disabled={speedState === 'skipping'}
         >
           {s}x
         </button>
@@ -1750,7 +1729,6 @@
       <Switch
         id="skip"
         bind:checked={skipInactive}
-        disabled={speedState === 'skipping'}
         label="skip inactive"
       />
       <button on:click={() => dispatch('fullscreen')}>

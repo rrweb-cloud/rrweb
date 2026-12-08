@@ -28,7 +28,7 @@ import type {
   Mirror as RRDOMMirror,
 } from 'rrdom';
 import * as mittProxy from 'mitt';
-import { Timer, addDelay } from './timer';
+import { Timer, addDelay, getEarliestTimestamp } from './timer';
 import { drawTaperedTrail, SmoothReplay, type CastPhase } from './smooth';
 import {
   cursorKeyword,
@@ -218,7 +218,8 @@ export class Replayer {
 
   private emitter: Emitter = mitt();
 
-  private nextUserInteractionEvent: eventWithTime | null;
+  // an inactivity gap as defined by !isUserInteraction and skipThreshold
+  private gap: { from: number; to: number | null } | null = null;
 
   private legacy_missingNodeRetryMap: missingNodeMap = {};
 
@@ -547,7 +548,7 @@ export class Replayer {
     });
     this.smooth.configure();
     if (!this.config.skipInactive) {
-      this.backToNormal();
+      this.backToNormalSpeed();
     }
     if (typeof config.speed !== 'undefined') {
       this.speedService.send({
@@ -562,6 +563,7 @@ export class Replayer {
       this.applyCursorMode();
       this.applyClickEffect();
     }
+    this.checkSkipping();
     if (typeof config.mouseTail !== 'undefined') {
       if (config.mouseTail === false) {
         if (this.mouseTail) {
@@ -795,6 +797,12 @@ export class Replayer {
       } else {
         // isSync e.g. live replay 'catchup'
         this.getCastFn(event, true)();
+        if (
+          this.isUserInteraction(event) &&
+          (this.gap === null || this.gap.from < event.timestamp)
+        ) {
+          this.checkSkipping(event.timestamp);
+        }
       }
     } else if (timer.isActive()) {
       addDelay(event, baselineTime);
@@ -802,6 +810,9 @@ export class Replayer {
         doAction: this.getCastFn(event, false),
         delay: event.delay!,
       });
+      if (this.isUserInteraction(event)) {
+        this.checkSkipping();
+      }
     }
     this.smooth.added(event);
     // throttle to protect against rapid calls to addEvent
@@ -826,7 +837,7 @@ export class Replayer {
       if (this.timer.hasUpcomingActions()) return; // if added in 50ms window
       if (!this.service.state.matches('playing')) return;
       this.service.send('END');
-      this.backToNormal();
+      this.backToNormalSpeed();
       this.replayEnd = 'reached';
       this.emitter.emit(ReplayerEvents.Finish);
     }, 50);
@@ -949,6 +960,15 @@ export class Replayer {
       const castFn = this.castFnFor(event, 'seek');
       castFn();
     }
+    // find the start of the 'skip inactive' gap
+    // looking back futher even if syncEvents is empty
+    // or doesn't have any isUserInteraction events
+    const { events: allEvents, baselineTime } = this.service.state.context;
+    let i = findEventIndex(allEvents, baselineTime) - 1;
+    while (i > 0 && !this.isUserInteraction(allEvents[i])) i--;
+    if (allEvents.length) {
+      this.checkSkipping(allEvents[Math.max(i, 0)].timestamp);
+    }
   };
 
   // the player's machine knows only whether a cast is synchronous
@@ -1003,45 +1023,6 @@ export class Replayer {
       case EventType.IncrementalSnapshot:
         castFn = () => {
           this.applyIncremental(event, isSync);
-          if (isSync) {
-            // do not check skip in sync
-            return;
-          }
-          if (event === this.nextUserInteractionEvent) {
-            this.nextUserInteractionEvent = null;
-            this.backToNormal();
-          }
-          if (this.config.skipInactive && !this.nextUserInteractionEvent) {
-            for (const _event of this.service.state.context.events) {
-              if (_event.timestamp <= event.timestamp) {
-                continue;
-              }
-              if (this.isUserInteraction(_event)) {
-                if (
-                  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                  _event.delay! - event.delay! >
-                  this.config.inactivePeriodThreshold *
-                    this.speedService.state.context.timer.speed
-                ) {
-                  this.nextUserInteractionEvent = _event;
-                }
-                break;
-              }
-            }
-            if (this.nextUserInteractionEvent) {
-              const skipTime =
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                this.nextUserInteractionEvent.delay! - event.delay!;
-              const payload = {
-                speed: Math.min(
-                  Math.round(skipTime / SKIP_TIME_INTERVAL),
-                  this.config.maxSpeed,
-                ),
-              };
-              this.speedService.send({ type: 'FAST_FORWARD', payload });
-              this.emitter.emit(ReplayerEvents.SkipStart, payload);
-            }
-          }
         };
         break;
       default:
@@ -1050,7 +1031,9 @@ export class Replayer {
       if (castFn) {
         castFn();
       }
-
+      if (!isSync && this.isUserInteraction(event)) {
+        this.checkSkipping(getEarliestTimestamp(event));
+      }
       for (const plugin of this.config.plugins || []) {
         if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
       }
@@ -1064,6 +1047,63 @@ export class Replayer {
     };
     return wrappedCastFn;
   };
+
+  private checkSkipping(fromTimestamp = this.gap?.from) {
+    if (fromTimestamp === undefined) {
+      return;
+    }
+    let gapEndTimestamp: number | null = null;
+    const { events } = this.service.state.context;
+    for (
+      let i = findEventIndex(events, fromTimestamp + 1);
+      i < events.length;
+      i++
+    ) {
+      if (this.isUserInteraction(events[i])) {
+        const ets = getEarliestTimestamp(events[i]);
+        if (ets < fromTimestamp) {
+          // we are in a mouse movement
+          gapEndTimestamp = fromTimestamp;
+        } else if (!gapEndTimestamp || ets < gapEndTimestamp) {
+          gapEndTimestamp = ets;
+        } else if (fromTimestamp + 30000 < ets) {
+          // if we knew record time sampling.mousemoveCallback was limited to
+          // default of 500ms we could stop looking for negative delay mouse
+          // movements sooner. This lookahead is entirely unnecessary if
+          // #558 ascending-timestamps is known to be enforced
+          break;
+        }
+      }
+    }
+    const gapEndChanged = gapEndTimestamp !== this.gap?.to;
+    this.gap = { from: fromTimestamp, to: gapEndTimestamp };
+    if (!this.config.skipInactive) {
+      return;
+    }
+    const skipThreshold =
+      this.config.inactivePeriodThreshold * this.config.speed;
+    if (
+      gapEndTimestamp === null ||
+      gapEndTimestamp - fromTimestamp <= skipThreshold
+    ) {
+      this.backToNormalSpeed();
+      return;
+    }
+    const payload = {
+      speed: Math.min(
+        Math.round((gapEndTimestamp - fromTimestamp) / SKIP_TIME_INTERVAL),
+        this.config.maxSpeed,
+      ),
+    };
+    if (
+      gapEndChanged ||
+      !this.speedService.state.matches('skipping') ||
+      this.speedService.state.context.timer.speed !== payload.speed
+    ) {
+      this.speedService.send({ type: 'FAST_FORWARD', payload });
+      this.emitter.emit(ReplayerEvents.SkipStart, payload);
+    }
+  }
 
   private rebuildFullSnapshot(
     event: fullSnapshotEvent & { timestamp: number },
@@ -1437,10 +1477,10 @@ export class Replayer {
             };
             this.timer.addAction(action);
           });
-          // add a dummy action to keep timer alive
           this.timer.addAction({
-            doAction() {
-              //
+            doAction: () => {
+              // after last mouse movement we might need to start skipping
+              this.checkSkipping(e.timestamp);
             },
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
             delay: e.delay! - d.positions[0]?.timeOffset,
@@ -2833,8 +2873,10 @@ export class Replayer {
     );
   }
 
-  private backToNormal() {
-    this.nextUserInteractionEvent = null;
+  /**
+   * 'Normal' here means what was last selected in UI, so could be 8x
+   */
+  private backToNormalSpeed() {
     if (this.speedService.state.matches('normal')) {
       return;
     }

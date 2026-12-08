@@ -5,10 +5,9 @@
   export let text: string;
   export let background: string;
   export let position: string;
-  export let disabled = false;
   export let dismissalVersion = 0;
 
-  const dispatch = createEventDispatcher<{ seek: void; 'focus-timeline': void }>();
+  const dispatch = createEventDispatcher<{ seek: void }>();
   /** Whether this marker's panel is open over the captions. */
   export let coversCaptions = false;
   let dismissed = false;
@@ -25,8 +24,7 @@
 
   function dismiss() {
     if (panel?.contains(document.activeElement)) {
-      if (disabled) dispatch('focus-timeline');
-      else marker.focus();
+      marker.focus();
     }
     update(() => (dismissed = true));
   }
@@ -52,7 +50,6 @@
     class="rr-custom-event"
     aria-label={`${name}: ${text}`}
     aria-haspopup="dialog"
-    {disabled}
     on:click|stopPropagation={() => dispatch('seek')}
     on:mouseenter={() => update(() => (dismissed = false))}
     on:focus={() => update(() => (dismissed = false))}
@@ -108,10 +105,6 @@
     outline: 2px solid var(--rr-focus, rgb(73, 80, 246));
     outline-offset: 2px;
     border-radius: 3px;
-  }
-
-  .rr-custom-event:disabled {
-    cursor: not-allowed;
   }
 
   .rr-custom-event__tick {
