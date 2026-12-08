@@ -552,50 +552,53 @@ describe('replay zoom', () => {
   it.each([
     { name: 'markers module', modules: undefined },
     { name: 'basic markers', modules: { zoom } },
-  ])('keeps the zoom when Escape closes a marker panel ($name)', async ({ modules }) => {
-    await mount(
-      { zoom: {} },
-      {
-        modules,
-        events: [
-          {
-            type: EventType.Meta,
-            timestamp: 1000,
-            data: { href: 'https://example.com', width: 800, height: 600 },
-          },
-          {
-            type: EventType.Annotation,
-            timestamp: 2000,
-            data: { type: 'timelineMarker', text: 'Checkout' },
-          },
-          {
-            type: EventType.Custom,
-            timestamp: 3000,
-            data: { tag: 'end', payload: {} },
-          },
-        ],
-      },
-    );
-    player.setZoom(2);
-    await tick();
-    const marker = target.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Timeline marker: Checkout"]',
-    )!;
-    marker.focus();
-    await tick();
-    const escape = () =>
-      marker.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  ])(
+    'keeps the zoom when Escape closes a marker panel ($name)',
+    async ({ modules }) => {
+      await mount(
+        { zoom: {} },
+        {
+          modules,
+          events: [
+            {
+              type: EventType.Meta,
+              timestamp: 1000,
+              data: { href: 'https://example.com', width: 800, height: 600 },
+            },
+            {
+              type: EventType.Annotation,
+              timestamp: 2000,
+              data: { type: 'timelineMarker', text: 'Checkout' },
+            },
+            {
+              type: EventType.Custom,
+              timestamp: 3000,
+              data: { tag: 'end', payload: {} },
+            },
+          ],
+        },
       );
-    escape();
-    await tick();
-    expect(replay().style.getPropertyValue('scale')).toBe('2');
+      player.setZoom(2);
+      await tick();
+      const marker = target.querySelector<HTMLButtonElement>(
+        'button[aria-label^="Timeline marker: Checkout"]',
+      )!;
+      marker.focus();
+      await tick();
+      const escape = () =>
+        marker.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+      escape();
+      await tick();
+      expect(replay().style.getPropertyValue('scale')).toBe('2');
 
-    // With the panel closed, Escape fits the replay again.
-    escape();
-    await tick();
-    expect(replay().style.getPropertyValue('scale')).toBe('');
-  });
+      // With the panel closed, Escape fits the replay again.
+      escape();
+      await tick();
+      expect(replay().style.getPropertyValue('scale')).toBe('');
+    },
+  );
 
   it('leaves Escape in a player nested in a shadow root to that player', async () => {
     await mount({ toolbar: true, zoom: {} });
