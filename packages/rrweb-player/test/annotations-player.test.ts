@@ -3587,15 +3587,18 @@ describe('player annotations', () => {
     it.each([
       { name: 'default', props: {} },
       { name: 'styled', props: bottom },
-    ])('lifts a $name bottom caption when a marker panel covers it', async ({ props }) => {
-      const player = await mountBasicMarkers(props);
-      player.goto(2000, false);
-      await tick();
-      expect(raised()).toBe(false);
-      coverCaptions();
-      await tick();
-      expect(raised()).toBe(true);
-    });
+    ])(
+      'lifts a $name bottom caption when a marker panel covers it',
+      async ({ props }) => {
+        const player = await mountBasicMarkers(props);
+        player.goto(2000, false);
+        await tick();
+        expect(raised()).toBe(false);
+        coverCaptions();
+        await tick();
+        expect(raised()).toBe(true);
+      },
+    );
 
     it('keeps the caption lifted after the panel closes', async () => {
       const player = await mountBasicMarkers(bottom);
@@ -3620,7 +3623,10 @@ describe('player annotations', () => {
           'performance',
         ],
       });
-      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      const player = await mountBasicMarkers({
+        ...bottom,
+        events: twoCaptions(),
+      });
       player.goto(2000, false);
       await tick();
       coverCaptions();
@@ -3637,7 +3643,10 @@ describe('player annotations', () => {
     });
 
     it('resets the lift when a seek shows another caption', async () => {
-      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      const player = await mountBasicMarkers({
+        ...bottom,
+        events: twoCaptions(),
+      });
       player.goto(2000, false);
       await tick();
       coverCaptions();
@@ -3652,7 +3661,9 @@ describe('player annotations', () => {
     });
 
     it('never moves a caption styled at the top', async () => {
-      const player = await mountBasicMarkers({ captionStyle: { position: 'top' } });
+      const player = await mountBasicMarkers({
+        captionStyle: { position: 'top' },
+      });
       player.goto(2000, false);
       await tick();
       coverCaptions();
@@ -3672,7 +3683,10 @@ describe('player annotations', () => {
     });
 
     it('keeps a panel covering the captions when the host updates the player', async () => {
-      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      const player = await mountBasicMarkers({
+        ...bottom,
+        events: twoCaptions(),
+      });
       player.goto(2000, false);
       await tick();
       coverCaptions();
@@ -3689,7 +3703,10 @@ describe('player annotations', () => {
     });
 
     it('keeps an open panel with its marker when an earlier marker streams in', async () => {
-      const player = await mountBasicMarkers({ ...bottom, events: twoCaptions() });
+      const player = await mountBasicMarkers({
+        ...bottom,
+        events: twoCaptions(),
+      });
       player.goto(2000, false);
       await tick();
       const open = target.querySelector<HTMLButtonElement>(
@@ -3746,24 +3763,29 @@ describe('player annotations', () => {
     it.each([
       { name: 'markers module', mountWith: mount },
       { name: 'basic markers', mountWith: mountBasicMarkers },
-    ])('stops lifting when the controller hides an open panel ($name)', async ({ mountWith }) => {
-      const player = await mountWith({ ...bottom, events: twoCaptions() });
-      player.goto(2000, false);
-      await tick();
-      target
-        .querySelector<HTMLButtonElement>('button[aria-label^="Timeline marker: "]')!
-        .focus();
-      await tick();
-      expect(raised()).toBe(true);
-      player.$set({ showController: false });
-      await tick();
-      player.goto(3500, false);
-      await tick();
-      expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
-        'Next caption',
-      );
-      expect(raised()).toBe(false);
-    });
+    ])(
+      'stops lifting when the controller hides an open panel ($name)',
+      async ({ mountWith }) => {
+        const player = await mountWith({ ...bottom, events: twoCaptions() });
+        player.goto(2000, false);
+        await tick();
+        target
+          .querySelector<HTMLButtonElement>(
+            'button[aria-label^="Timeline marker: "]',
+          )!
+          .focus();
+        await tick();
+        expect(raised()).toBe(true);
+        player.$set({ showController: false });
+        await tick();
+        player.goto(3500, false);
+        await tick();
+        expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
+          'Next caption',
+        );
+        expect(raised()).toBe(false);
+      },
+    );
   });
 });
 
