@@ -21,17 +21,21 @@
     openPopovers,
     popoverTriggers,
   } from './components/ControlPopover.svelte';
+  import { pauseBars } from './components/pause-icon';
+  import defaultModules from './advanced-features';
+  import { activeMarkerOf } from './timeline-markers';
+  import type { ActiveMarker } from './timeline-markers';
+  import { markersOption, missingMarkers, type MarkersOption } from './timeline-options';
   import { resolveCaptionStyle } from './caption-style';
   import { nextCaptionLift } from './caption-lift';
   import type { CaptionLift } from './caption-lift';
   import type { CaptionSet } from './annotations';
-  import defaultModules from './advanced-features';
-  import { pauseBars } from './components/pause-icon';
   import type { PlayerModules, RRwebPlayerOptions, RRwebPlayerExpose } from './types';
 
   import type {
     PlayerControls,
     PlayerFeatures,
+    TimelineMarker,
     PlayerIcons,
     JumpEvent,
   } from './features';
@@ -49,6 +53,8 @@
   export let modules: PlayerModules = defaultModules;
   $: toolbar = toolbarSettings(features?.toolbar);
   export let controls: PlayerControls = {};
+  $: hasPlaybackControl = showController &&
+    (toolbar.kind === 'classic' || !modules.toolbar || controls.play !== false);
   export let icons: PlayerIcons = {};
   export let recordingTimeZone: string | undefined = undefined;
   const jumpListeners = new Set<(event: JumpEvent) => unknown>();
@@ -77,9 +83,9 @@
   };
   $: if (tracksPlayback && replayer) syncPlayback();
   $: paused = playback === 'paused' || playback === 'stalled-paused';
-  function playFromOverlay(event: MouseEvent) {
+  function toggleFromOverlay(event: MouseEvent) {
     controller.toggle();
-    if (showController) controller.focusPlayControl();
+    if (hasPlaybackControl) controller.focusPlayControl();
     else (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
   }
   export let speedOption: NonNullable<RRwebPlayerOptions['props']['speedOption']> = [1, 2, 4, 8];
@@ -88,6 +94,29 @@
   export let showCaptions: NonNullable<RRwebPlayerOptions['props']['showCaptions']> = true;
   export let captionStyle: NonNullable<RRwebPlayerOptions['props']['captionStyle']> = {};
   export let timelineMarkerColor: NonNullable<RRwebPlayerOptions['props']['timelineMarkerColor']> = 'rgb(73, 80, 246)';
+  // Apply new host markers through the public setters so methods see a synchronous update.
+  const optionOf = (setting: MarkersOption) => setting.kind === 'on' ? setting.option : undefined;
+  const initialOption = optionOf(markersOption(features?.timeline?.markers));
+  function copyMarkers(items: readonly TimelineMarker[]) {
+    if (!modules.markers) throw missingMarkers();
+    return modules.markers.copyTimelineMarkers(items);
+  }
+  let externalMarkers: TimelineMarker[] =
+    initialOption?.items === undefined ? [] : copyMarkers(initialOption.items);
+  let activeTimelineMarker: ActiveMarker = activeMarkerOf(initialOption?.active);
+  $: markerColor = optionOf(markersOption(features?.timeline?.markers))?.color ?? timelineMarkerColor;
+
+  export const setTimelineMarkers: RRwebPlayerExpose['setTimelineMarkers'] = (markers) => {
+    const replacement = copyMarkers(markers);
+    externalMarkers = replacement;
+    const active = activeTimelineMarker;
+    if (active.kind === 'requested' && !replacement.some(({ id }) => id === active.id))
+      activeTimelineMarker = { kind: 'none' };
+  };
+  export const setActiveTimelineMarker: RRwebPlayerExpose['setActiveTimelineMarker'] = (id) => {
+    activeTimelineMarker = activeMarkerOf(id);
+  };
+
   export let tags: NonNullable<RRwebPlayerOptions['props']['tags']> = {};
   // color of inactive periods indicator
   export let inactiveColor: NonNullable<RRwebPlayerOptions['props']['inactiveColor']> = '#D4D4D4';
@@ -219,8 +248,9 @@
       return;
     }
 
-    // Escape closes an open panel in the player that owns it.
-    const panelOpen = openPopovers(player).some((panel) =>
+    // Escape closes an open panel in the player that owns it. Marker panels
+    // report covering the captions for as long as they are open.
+    const panelOpen = captionsCovered || openPopovers(player).some((panel) =>
       owns(playerOf(panel), player),
     );
     if (selection.kind === 'fit' || panelOpen) return;
