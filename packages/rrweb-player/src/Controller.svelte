@@ -270,7 +270,22 @@
   /** Whether a marker preview or panel covers the caption area. */
   export let captionsCovered = false;
   let markerCaptionsCovered = false;
-  $: captionsCovered = markerCaptionsCovered;
+  $: captionsCovered = markerCaptionsCovered || basicCovering;
+  let basicCaptionsCovered: Record<string, boolean> = Object.create(null);
+  $: basicCaptionsCovered = shownOnly(basicCaptionsCovered, displayMarkers);
+  function shownOnly(reports: Record<string, boolean>, shown: readonly DisplayTimelineMarker[]) {
+    const keys = new Set(shown.map(markerKey));
+    const gone = Object.keys(reports).filter((key) => !keys.has(key));
+    if (gone.length === 0) return reports;
+    const kept: Record<string, boolean> = Object.create(null);
+    for (const key of Object.keys(reports)) if (keys.has(key)) kept[key] = reports[key];
+    return kept;
+  }
+  $: basicCovering = Object.values(basicCaptionsCovered).some(Boolean);
+  $: if (!showController) {
+    markerCaptionsCovered = false;
+    basicCaptionsCovered = Object.create(null);
+  }
   $: hasMarkerLayer = !!modules.markers && displayMarkers.length > 0;
   $: if (!hasMarkerLayer) {
     markerCaptionsCovered = false;
@@ -562,19 +577,6 @@
       ? `${scale.timeToPosition(marker.timestamp - timeline.start) * 100}%`
       : `${position(0, duration, marker.timestamp - timeline.start)}%`,
   }]);
-
-  // Removing a marker also clears its contribution to caption coverage.
-  let coveringMarkers = new Set<CustomEvent>();
-  $: customEvents, resetCovering();
-  function resetCovering() {
-    coveringMarkers = new Set();
-    captionsCovered = false;
-  }
-  function setCovering(marker: CustomEvent, covering: boolean) {
-    if (covering) coveringMarkers.add(marker);
-    else coveringMarkers.delete(marker);
-    captionsCovered = coveringMarkers.size > 0;
-  }
 
   const loopTimer = () => {
     stopTimer();
@@ -1586,9 +1588,9 @@
           />
         {/each}
         {#if !modules.markers}
-          {#each displayMarkers as marker}
+          {#each displayMarkers as marker (markerKey(marker))}
             <CustomEventMarker
-              on:cover={(cover) => setCovering(event, cover.detail)}
+              bind:coversCaptions={basicCaptionsCovered[markerKey(marker)]}
               dismissalVersion={timelineMarkerDismissalVersion}
               name={markerLabel(marker)}
               text={marker.text}

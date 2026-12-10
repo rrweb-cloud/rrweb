@@ -22,12 +22,13 @@
   export let background: string;
   export let position: string;
   export let dismissalVersion = 0;
+  export let coversCaptions = false;
 
-  const dispatch = createEventDispatcher<{ seek: void; cover: boolean }>();
+  const dispatch = createEventDispatcher<{ seek: void }>();
   let dismissed = false;
   let hovered = false;
   let focused = false;
-  $: dispatch('cover', (hovered || focused) && !dismissed);
+  $: coversCaptions = (hovered || focused) && !dismissed;
   let marker: HTMLButtonElement;
   let panel: HTMLDivElement;
   $: if (dismissalVersion) dismiss();
