@@ -115,6 +115,37 @@ function indicatesTouchDevice(e: eventWithTime) {
   );
 }
 
+function isDuplicateEvent(a: eventWithTime, b: eventWithTime): boolean {
+  if (a.type !== b.type) {
+    return false;
+  }
+  let earlyOut = false;
+  switch (a.type) {
+    case EventType.Asset:
+      return a.data.url === (b as typeof a).data.url;
+    case EventType.IncrementalSnapshot:
+      if (a.data.source !== (b as typeof a).data.source) {
+        earlyOut = true;
+      } else if (a.data.source === IncrementalSource.Mutation) {
+        const bdata = b.data as typeof a.data;
+        earlyOut =
+          a.data.adds.length !== bdata.adds.length ||
+          a.data.removes.length !== bdata.removes.length ||
+          a.data.attributes.length !== bdata.attributes.length ||
+          a.data.texts.length !== bdata.texts.length;
+      }
+      break;
+  }
+  if (earlyOut) {
+    return false;
+  }
+  return stringifyOmitDelay(a) === stringifyOmitDelay(b);
+}
+
+function stringifyOmitDelay(event: eventWithTime): string {
+  return JSON.stringify({ ...event, delay: undefined });
+}
+
 export class Replayer {
   public wrapper: HTMLDivElement;
   public iframe: HTMLIFrameElement;
@@ -183,7 +214,8 @@ export class Replayer {
   private stallTimeOffset: number | null = null;
   private stallResumePlay = false;
 
-  private addEventEmitThrottle = 0;
+  private pendingEvents: eventWithTime[] = [];
+  private addEventThrottle = 0;
 
   constructor(
     events: Array<eventWithTime | string>,
@@ -446,6 +478,10 @@ export class Replayer {
     return this;
   }
 
+  public emit(event: string, payload?: unknown) {
+    this.emitter.emit(event, payload);
+  }
+
   public setConfig(config: Partial<playerConfig>) {
     Object.keys(config).forEach((key) => {
       const newConfigValue = config[key as keyof playerConfig];
@@ -503,6 +539,7 @@ export class Replayer {
   }
 
   public get events(): eventWithTime[] {
+    this.injectEvents(); // flush this.pendingEvents
     return this.service.state.context.events;
   }
 
@@ -644,7 +681,7 @@ export class Replayer {
    */
   public destroy() {
     this.pause();
-    cancelAnimationFrame(this.addEventEmitThrottle);
+    cancelAnimationFrame(this.addEventThrottle);
     this.mirror.reset();
     this.styleSheetMap.clear();
     this.mediaManager.reset();
@@ -658,27 +695,95 @@ export class Replayer {
 
   /**
    * add a single event in a live context
-   * will be immediately applied (or scheduled)
+   * will be applied (or scheduled) in next animation frame
+   * or `await replayer.addEvent(e)` if you need synchronicity
    */
-  public addEvent(rawEvent: eventWithTime | string) {
+  public addEvent(rawEvent: eventWithTime | string): PromiseLike<void> {
     const event = this.config.unpackFn
       ? this.config.unpackFn(rawEvent as string)
       : (rawEvent as eventWithTime);
-    const events = this.service.state.context.events;
-    const lastIndex = events.length - 1;
-    let nextEvent = null;
-    if (!events[lastIndex] || events[lastIndex].timestamp <= event.timestamp) {
-      // fast track
-      events.push(event);
-    } else {
-      // events can arrive out of order in a realtime context
-      const injectIndex = findEventIndex(events, event.timestamp + 1);
-      events.splice(injectIndex, 0, event);
-      nextEvent = events[injectIndex + 1];
-    }
-    this.registerEvent(event);
+    this.pendingEvents.push(event);
+    cancelAnimationFrame(this.addEventThrottle);
+    this.addEventThrottle = requestAnimationFrame(() => this.injectEvents());
+    return {
+      then: (f, r) => {
+        this.injectEvents(); // when awaited, will fire before raf
+        return Promise.resolve().then(f, r);
+      },
+    };
+  }
 
-    const { baselineTime, timer } = this.service.state.context;
+  /**
+   * synchronously inject a batch of events at once
+   * note: will also flush any pending events from this.addEvent
+   * @param rawEvents either packed or unpacked, but assumed sorted
+   */
+  public injectEvents(rawEvents: (eventWithTime | string)[] = []) {
+    const events = this.service.state.context.events;
+    const unpackFn = this.config && this.config.unpackFn;
+    const newEvents = unpackFn
+      ? rawEvents.map((e) => unpackFn(e as string))
+      : (rawEvents as eventWithTime[]);
+
+    if (this.pendingEvents.length) {
+      newEvents.push(...this.pendingEvents);
+      newEvents.sort((a, b) => a.timestamp - b.timestamp);
+      this.pendingEvents = [];
+    }
+    cancelAnimationFrame(this.addEventThrottle);
+
+    let hasNewEvents = false;
+    let i = 0;
+    while (i < newEvents.length) {
+      const event = newEvents[i];
+      const lastIndex = events.length - 1;
+
+      let k: number;
+      let j = i;
+      if (!events[lastIndex] || events[lastIndex].timestamp < event.timestamp) {
+        k = events.length;
+        j = newEvents.length - 1;
+      } else {
+        // events can arrive out of order in a realtime context
+        k = findEventIndex(events, event.timestamp);
+        let isDupe = false;
+        while (events[k]?.timestamp === event.timestamp) {
+          if (isDuplicateEvent(events[k], event)) {
+            isDupe = true;
+            break;
+          }
+          k++;
+        }
+        if (isDupe) {
+          i++;
+          continue;
+        }
+        const nextTimestamp = events[k]?.timestamp ?? Infinity;
+        while (
+          j + 1 < newEvents.length &&
+          newEvents[j + 1].timestamp > event.timestamp &&
+          newEvents[j + 1].timestamp < nextTimestamp
+        ) {
+          j++;
+        }
+      }
+
+      const nextEvent = events[k];
+      events.splice(k, 0, ...newEvents.slice(i, j + 1));
+      for (let m = i; m <= j; m++) {
+        this.registerEvent(newEvents[m]);
+        this.applyEvent(newEvents[m], nextEvent);
+        hasNewEvents = true;
+      }
+      i = j + 1;
+    }
+    if (hasNewEvents) {
+      this.emitter.emit(ReplayerEvents.EventsUpdated);
+    }
+  }
+
+  private applyEvent(event: eventWithTime, nextEvent?: eventWithTime) {
+    const { baselineTime, timer, events } = this.service.state.context;
     const playheadTimestamp = events[0].timestamp + this.getCurrentTime();
     if (this.isStalled()) {
       // the event will be applied by play (or pause) when the stall exits
@@ -692,16 +797,14 @@ export class Replayer {
       }
     } else if (timer.isActive()) {
       addDelay(event, baselineTime);
-      timer.addAction({
-        doAction: this.getCastFn(event, false),
-        delay: event.delay!,
-      });
+      const stallDelay = timer.nextStallActionDelay();
+      if (stallDelay === null || event.delay! < stallDelay) {
+        timer.addAction({
+          doAction: this.getCastFn(event, false),
+          delay: event.delay!,
+        });
+      }
     }
-    // throttle to protect against rapid calls to addEvent
-    cancelAnimationFrame(this.addEventEmitThrottle);
-    this.addEventEmitThrottle = requestAnimationFrame(() => {
-      this.emitter.emit(ReplayerEvents.EventsUpdated);
-    });
   }
 
   private registerEvent(event: eventWithTime) {
