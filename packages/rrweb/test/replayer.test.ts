@@ -1824,6 +1824,18 @@ describe('replayer', function () {
     expect(await page.evaluate('isFocused(350)')).toBe(false);
   });
 
+  it('replays recorded focus', async () => {
+    await page.evaluate(`
+      var replayer = new rrweb.Replayer(${JSON.stringify(focusEvents)});
+      var isFocused = (time) => {
+        replayer.pause(time);
+        return replayer.iframe.contentDocument.activeElement.localName === 'input';
+      };
+    `);
+    expect(await page.evaluate('isFocused(250)')).toBe(true);
+    expect(await page.evaluate('isFocused(350)')).toBe(false);
+  });
+
   it('should remove outdated hover styles in iframes and shadow doms', async () => {
     await page.evaluate(`events = ${JSON.stringify(hoverInIframeShadowDom)}`);
 
