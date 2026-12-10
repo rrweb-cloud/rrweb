@@ -106,11 +106,6 @@
     );
     return Math.abs(nearest - raw) < 0.005 ? nearest : Number(raw.toFixed(2));
   }
-  // The slider's own keys move it. Inside a closed shadow root, page
-  // shortcuts cannot see that the key came from a slider, so stop it here.
-  function keepSliderKeys(event: KeyboardEvent) {
-    if (/^(Arrow|Home$|End$|Page)/.test(event.key)) event.stopPropagation();
-  }
   $: current = chapters.find((chapter) => isCurrent(chapter.key, currentChapter));
   function pickChapter(key: string, event: Event) {
     const panelElement = (event.currentTarget as HTMLElement).closest('.rr-control-panel');

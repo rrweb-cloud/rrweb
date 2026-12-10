@@ -19,21 +19,6 @@ export function activeSince(index: {
     : index.start;
 }
 
-export type LastInteraction =
-  | { kind: 'none' }
-  | { kind: 'at'; timestamp: number };
-
-/** Where the current stretch of inactivity begins: the last interaction, or
- * the recording's start before any interaction. */
-export function activeSince(index: {
-  start: number;
-  lastInteraction: LastInteraction;
-}) {
-  return index.lastInteraction.kind === 'at'
-    ? index.lastInteraction.timestamp
-    : index.start;
-}
-
 export type RecordedMarker =
   | { kind: 'annotation'; id: string; timestamp: number; text: string }
   | { kind: 'custom-event'; id: string; timestamp: number; tag: string };

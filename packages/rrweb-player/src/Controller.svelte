@@ -88,7 +88,6 @@
   import type { PlayerModules, TimelineMarker, TimelineMarkerSelection } from './types';
   import type { ActiveMarker, DisplayTimelineMarker } from './timeline-markers';
   import { markerKey, markerLabel, shapeOf } from './timeline-markers';
-  import { parseAnnotationEvent, getActiveCaption } from './annotations';
   import { scaleForTimelineIndex } from './recording-timeline';
   import {
     compressionOption,
@@ -178,8 +177,6 @@
   let inactiveThreshold = replayer.config.inactivePeriodThreshold;
   let timeline = updateTimeline(replayer.events, inactiveThreshold);
   export let shownCaption: CaptionSet | undefined = undefined;
-  // Whether an open timeline marker panel covers the bottom of the replay.
-  export let captionsCovered = false;
   let activeCaption: CaptionSet | undefined;
   let showMarkers = true;
   let timelineMarkerDismissalVersion = 0;
