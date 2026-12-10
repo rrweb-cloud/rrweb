@@ -1048,7 +1048,7 @@ export class Replayer {
     const checkout = syncEvents.find((e) => e.type === EventType.FullSnapshot);
     if (checkout) this.pointerBefore(checkout);
     for (const event of syncEvents) {
-       this.castFnFor(event, 'seek')();
+      this.castFnFor(event, 'seek')();
     }
     // find the start of the 'skip inactive' gap
     // looking back futher even if syncEvents is empty
@@ -1129,8 +1129,8 @@ export class Replayer {
       }
 
       for (const plugin of this.config.plugins || []) {
-      if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
-    }
+        if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
+      }
 
       this.service.send({ type: 'CAST_EVENT', payload: { event } });
 

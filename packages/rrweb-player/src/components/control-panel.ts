@@ -1,4 +1,10 @@
-export type Panel = 'speed' | 'zoom' | 'settings' | 'tracks' | 'download' | 'chapters';
+export type Panel =
+  | 'speed'
+  | 'zoom'
+  | 'settings'
+  | 'tracks'
+  | 'download'
+  | 'chapters';
 
 /**
  * The toolbar's open panel. A panel the pointer opened closes when the

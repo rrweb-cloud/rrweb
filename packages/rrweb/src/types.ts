@@ -214,15 +214,15 @@ export type playerConfig = {
     smooth?: boolean;
   };
   mouseTail:
-  | boolean
-  | {
-      duration?: number;
-      lineCap?: string;
-      lineWidth?: number;
-      strokeStyle?: string;
-      /** Narrows the trail from full width at the cursor to nothing at its end. */
-      taper?: boolean;
-    };
+    | boolean
+    | {
+        duration?: number;
+        lineCap?: string;
+        lineWidth?: number;
+        strokeStyle?: string;
+        /** Narrows the trail from full width at the cursor to nothing at its end. */
+        taper?: boolean;
+      };
   unpackFn?: UnpackFn;
   useVirtualDom: boolean;
   logger: {
