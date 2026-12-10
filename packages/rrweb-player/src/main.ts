@@ -31,6 +31,10 @@ function validateFeatures(
     );
   if (!modules.markers && markersOption(timeline?.markers).kind === 'on')
     throw missingMarkers();
+  if (features?.zoom && !modules.zoom)
+    throw new Error(
+      "Import zoom from 'rrweb-player/zoom' and pass it in modules.",
+    );
   return features;
 }
 

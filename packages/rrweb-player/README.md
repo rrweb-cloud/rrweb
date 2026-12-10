@@ -36,7 +36,7 @@ new rrwebPlayer({
 });
 ```
 
-The browser builds below include the toolbar and markers.
+The browser builds below include the toolbar, markers and zoom.
 
 Import markers separately and pass them in `modules` when you enable
 `features.timeline.markers`.
@@ -60,6 +60,19 @@ new rrwebPlayer({
 
 Captions and recorded timeline markers are built into the player. With the
 markers import, recorded markers that sit close together share a stack.
+
+Import zoom separately and pass it in `modules` when you enable
+`features.zoom`. Include the toolbar module if you want its zoom controls.
+
+```js
+import { zoom } from 'rrweb-player/zoom';
+
+new rrwebPlayer({
+  target: document.body,
+  modules: { zoom },
+  props: { events, features: { zoom: true } },
+});
+```
 
 ### 2) Browser Without Bundler (ESM)
 
@@ -302,7 +315,7 @@ Two props adjust the toolbar. Neither does anything without it.
   when all its controls are hidden.
 - `icons` replaces built-in icons. Each entry is a function that receives
   `{ name, seconds, document }` and returns an SVG element. The names are
-  `play`, `pause`, `jump-back`, `jump-forward`, `speed`, `tracks`,
+  `play`, `pause`, `jump-back`, `jump-forward`, `speed`, `zoom`, `tracks`,
   `settings`, `download`, `enter-fullscreen` and `exit-fullscreen`. Create
   the SVG with `document`, which may be the player's own, and give it a size:
   the built-in icons are 16 pixels.
@@ -352,6 +365,35 @@ player.getReplayer().addStallController(stallController);
 Use your source's stall controller to load the replay data when a viewer
 seeks into an unloaded range. Add the events with `player.addEvent(event)`
 and call `player.getReplayer().clearStall()` once that range can play.
+
+### Zoom
+
+`features.zoom` lets viewers zoom into the replay. It is off unless you set
+it.
+
+```js
+const player = new rrwebPlayer({
+  target: document.body,
+  props: { events, features: { toolbar: true, zoom: { max: 3 } } },
+});
+player.setZoom(2);
+player.fit();
+```
+
+The scale is relative to the fitted replay, from 1 up to `max` (default 4).
+A zoomed replay can be dragged or moved with the arrow keys, and Escape
+returns it to the fitted size. Dragging or panning turns cursor following
+off; the toolbar's Follow cursor switch turns it back on. While zoomed, the view follows the recorded
+cursor; set `follow: false` to start with that off. With `features.toolbar`,
+a Zoom panel has a Fit button, a slider and a Follow cursor switch. When the
+recording is shown smaller than it was recorded and its recorded size is within
+`max`, a mark on the slider shows where the recorded size falls, and its True
+size label shows the replay at that size and keeps it there when the player
+resizes. A drag that ends near the mark snaps to it. `trueSize: false` leaves
+the mark out.
+`player.trueSize()` makes the same choice as the True size label, for example
+to start a replay at its recorded size.
+`controls: { zoom: false }` leaves that panel out, and `icons.zoom` replaces its icon.
 
 ## Captions and timeline markers
 
