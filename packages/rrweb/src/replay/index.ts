@@ -213,6 +213,7 @@ export class Replayer {
   private cursorOverlay: CursorOverlay = { kind: 'dot' };
   private pointer: Pointer = initialPointer;
   private touchEmulation: TouchEmulation = { kind: 'no-touch' };
+  private rippleLayer: HTMLDivElement | null = null;
   // Flush applies the DOM changes for a seek before the cursor style is read.
   private cursorReadiness: 'seeking' | 'ready' = 'ready';
   private replayEnd: 'not-reached' | 'reached' = 'not-reached';
@@ -562,7 +563,10 @@ export class Replayer {
     }
     this.checkSkipping();
     // `cursor: undefined` restores the default mode, so check for the key
-    if ('cursor' in config) this.applyCursorMode();
+    if ('cursor' in config) {
+      this.applyCursorMode();
+      this.applyClickEffect();
+    }
     if (typeof config.mouseTail !== 'undefined') {
       if (config.mouseTail === false) {
         if (this.mouseTail) {
@@ -934,6 +938,7 @@ export class Replayer {
     this.mouse = document.createElement('div');
     this.mouse.classList.add('replayer-mouse');
     this.wrapper.appendChild(this.mouse);
+    this.applyClickEffect();
     // Use the pack's default arrow until a pointer event supplies a target.
     if (this.cursorMode().mode === 'state') this.updateCursor();
 
@@ -977,6 +982,7 @@ export class Replayer {
   private applyEventsSynchronously = (syncEvents: Array<eventWithTime>) => {
     // the player emits Flush right after this
     this.cursorReadiness = 'seeking';
+    this.rippleLayer?.replaceChildren();
     // a full snapshot holds no pointer, so a seek from one takes the pointer
     // from the events before it
     const checkout = syncEvents.find((e) => e.type === EventType.FullSnapshot);
@@ -1599,6 +1605,7 @@ export class Replayer {
                 this.mouse.classList.remove('active');
                 void this.mouse.offsetWidth;
                 this.mouse.classList.add('active');
+                this.showClickRipple();
               } else if (d.type === MouseInteractions.TouchStart) {
                 void this.mouse.offsetWidth; // needed for the position update of moveAndHover to apply without the .touch-active transition
                 this.mouse.classList.add('touch-active');
@@ -2588,6 +2595,32 @@ export class Replayer {
 
   private cursorMode() {
     return cursorMode(this.config.cursor);
+  }
+
+  private applyClickEffect() {
+    if (this.cursorMode().click !== 'ripple') {
+      this.rippleLayer?.remove();
+      this.rippleLayer = null;
+    } else if (!this.rippleLayer) {
+      this.rippleLayer = document.createElement('div');
+      this.rippleLayer.className = 'replayer-ripples';
+      this.mouse.before(this.rippleLayer);
+    }
+  }
+
+  private showClickRipple() {
+    if (!this.rippleLayer) return;
+    const wave = document.createElement('span');
+    wave.className = 'replayer-mouse__ripple';
+    // moveAndHover has already mapped the click into wrapper coordinates.
+    wave.style.left = this.mouse.style.left;
+    wave.style.top = this.mouse.style.top;
+    const remove = () => wave.remove();
+    wave.addEventListener('animationend', remove, { once: true });
+    wave.addEventListener('animationcancel', remove, { once: true });
+    this.rippleLayer.appendChild(wave);
+    // Hosts can omit the replayer stylesheet or disable its animations.
+    if (wave.getAnimations?.().length === 0) remove();
   }
 
   private applyCursorMode() {
