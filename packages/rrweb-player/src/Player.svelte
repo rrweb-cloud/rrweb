@@ -19,77 +19,6 @@
   import type { CaptionLift } from './caption-lift';
   import type { CaptionSet } from './annotations';
   import defaultModules from './advanced-features';
-  import { pauseBars } from './components/pause-icon';
-  import type { PlayerModules, RRwebPlayerOptions, RRwebPlayerExpose } from './types';
-
-  import type {
-    PlayerControls,
-    PlayerFeatures,
-    PlayerIcons,
-    JumpEvent,
-  } from './features';
-  import { jumpSeconds, jumpSettings, toolbarSettings } from './features';
-  export let features: PlayerFeatures = {};
-  export let modules: PlayerModules = defaultModules;
-  $: toolbar = toolbarSettings(features?.toolbar);
-  export let controls: PlayerControls = {};
-  export let icons: PlayerIcons = {};
-  export let recordingTimeZone: string | undefined = undefined;
-  const jumpListeners = new Set<(event: JumpEvent) => unknown>();
-  export const jump: RRwebPlayerExpose['jump'] = (direction) => {
-    controller?.jump(
-      direction === 'forward' ? 1 : -1,
-      'api',
-      jumpSeconds(features?.jump),
-    );
-  };
-
-  export let width: NonNullable<RRwebPlayerOptions['props']['width']>  = 1024;
-  export let height: NonNullable<RRwebPlayerOptions['props']['height']> = 576;
-  export let maxScale: NonNullable<RRwebPlayerOptions['props']['maxScale']> = 1;
-  export let events: RRwebPlayerOptions['props']['events'];
-  export let skipInactive: NonNullable<RRwebPlayerOptions['props']['skipInactive']> = true;
-  export let autoPlay: NonNullable<RRwebPlayerOptions['props']['autoPlay']> = true;
-  export let clickToPlay: NonNullable<RRwebPlayerOptions['props']['clickToPlay']> = false;
-  export let showPlayOverlay: NonNullable<RRwebPlayerOptions['props']['showPlayOverlay']> = false;
-  // Tracked only for the overlay and the click surface, so other players do
-  // not re-render on play and pause.
-  let playback: Playback = 'paused';
-  $: tracksPlayback = showPlayOverlay || clickToPlay;
-  const syncPlayback = () => {
-    if (tracksPlayback) playback = playbackOf(replayer);
-  };
-  $: if (tracksPlayback && replayer) syncPlayback();
-  $: paused = playback === 'paused' || playback === 'stalled-paused';
-  function playFromOverlay(event: MouseEvent) {
-    controller.toggle();
-    if (showController) controller.focusPlayControl();
-    else (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
-  }
-  export let speedOption: NonNullable<RRwebPlayerOptions['props']['speedOption']> = [1, 2, 4, 8];
-  export let speed: NonNullable<RRwebPlayerOptions['props']['speed']> = 1;
-  export let showController: NonNullable<RRwebPlayerOptions['props']['showController']> = true;
-  export let showCaptions: NonNullable<RRwebPlayerOptions['props']['showCaptions']> = true;
-  export let captionStyle: NonNullable<RRwebPlayerOptions['props']['captionStyle']> = {};
-  export let timelineMarkerColor: NonNullable<RRwebPlayerOptions['props']['timelineMarkerColor']> = 'rgb(73, 80, 246)';
-  export let tags: NonNullable<RRwebPlayerOptions['props']['tags']> = {};
-  // color of inactive periods indicator
-  export let inactiveColor: NonNullable<RRwebPlayerOptions['props']['inactiveColor']> = '#D4D4D4';
-
-  let replayer: Replayer;
-  let shownCaption: CaptionSet | undefined;
-  let captionsCovered = false;
-  $: caption = resolveCaptionStyle(captionStyle).style;
-  // A covered bottom caption stays raised until the active caption changes.
-  $: captionRow = caption.position.startsWith('top') ? 'top'
-    : ['left', 'center', 'right'].includes(caption.position) ? 'middle' : 'bottom';
-  let captionLift: CaptionLift = { kind: 'normal' };
-  $: captionLift = nextCaptionLift(
-    captionLift,
-    shownCaption,
-    captionsCovered,
-    captionRow === 'bottom',
-  );
 
   export const getMirror = () => replayer.getMirror();
 
@@ -480,6 +409,9 @@
     cursor: pointer;
     pointer-events: auto;
   }
+  .rr-player__play-overlay > button > svg {
+    pointer-events: none;
+  }
   .rr-player__play-overlay > button:focus-visible {
     outline: 2px solid #4950f6;
     outline-offset: 2px;
@@ -600,10 +532,10 @@
       />
     {/if}
     <div class="rr-player__frame" bind:this={frame} {style} />
-    {#if showPlayOverlay && (paused || (!showController && playback !== 'live'))}
+    {#if showPlayOverlay && (paused || (!hasPlaybackControl && playback !== 'live'))}
       <div class="rr-player__play-overlay">
-        <button type="button" tabindex={showController ? -1 : undefined}
-          aria-label={paused ? 'Play' : 'Pause'} on:click={playFromOverlay}
+        <button type="button" tabindex={hasPlaybackControl ? -1 : undefined}
+          aria-label={paused ? 'Play' : 'Pause'} on:click={toggleFromOverlay}
         >
           {#if paused}
             ▶︎
@@ -637,8 +569,8 @@
   </div>
   {#if replayer}
     <Controller
-      bind:controllerHeight
       bind:this={controller}
+      bind:controllerHeight
       {features}
       {modules}
       playerElement={player}
@@ -658,7 +590,9 @@
       {speedOption}
       {skipInactive}
       {tags}
-      {timelineMarkerColor}
+      timelineMarkerColor={markerColor}
+      timelineMarkers={externalMarkers}
+      {activeTimelineMarker}
       {inactiveColor}
       on:fullscreen={() => toggleFullscreen()}
     />
