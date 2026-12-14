@@ -207,15 +207,22 @@ export type playerConfig = {
     resolveAuto?: boolean;
     pack?: CursorPack;
     click?: 'contract' | 'ripple';
+    /**
+     * Interpolates the cursor between recorded mouse samples and shrinks
+     * its halo as it speeds up.
+     */
+    smooth?: boolean;
   };
   mouseTail:
-    | boolean
-    | {
-        duration?: number;
-        lineCap?: string;
-        lineWidth?: number;
-        strokeStyle?: string;
-      };
+  | boolean
+  | {
+      duration?: number;
+      lineCap?: string;
+      lineWidth?: number;
+      strokeStyle?: string;
+      /** Narrows the trail from full width at the cursor to nothing at its end. */
+      taper?: boolean;
+    };
   unpackFn?: UnpackFn;
   useVirtualDom: boolean;
   logger: {
