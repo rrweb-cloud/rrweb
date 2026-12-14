@@ -72,6 +72,7 @@
   const overflowPanels = [
     { icon: 'chapters', label: 'Chapters' },
     { icon: 'speed', label: 'Playback speed' },
+    { icon: 'zoom', label: 'Zoom' },
     { icon: 'tracks', label: 'Timeline tracks' },
     { icon: 'download', label: 'Download' },
   ] as const;
@@ -436,6 +437,7 @@
       {trueZoom}
       {trueSize}
       {trueSizeMark}
+      {overflowTrigger}
       bind:followCursor
       bind:panel
       on:zoom
