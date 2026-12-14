@@ -4,7 +4,8 @@ export type Panel =
   | 'settings'
   | 'tracks'
   | 'download'
-  | 'chapters';
+  | 'chapters'
+  | 'more';
 
 /**
  * The toolbar's open panel. A panel the pointer opened closes when the
