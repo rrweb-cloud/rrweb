@@ -114,6 +114,7 @@ export function createPlayerService(
         timer.addAction({
           doAction: () => stallMarkerReached(event),
           delay: event.delay!,
+          isStallAction: true,
         });
         return; // don't schedule events after a stall marker
       }
