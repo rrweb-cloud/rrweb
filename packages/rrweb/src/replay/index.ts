@@ -973,11 +973,15 @@ export class Replayer {
         castFn();
       }
       if (!isSync && this.isUserInteraction(event)) {
+        if (this.speedService.state.matches('skipping')) {
+          this.timer.timeOffset = event.delay!;
+        }
         this.checkSkipping(getEarliestTimestamp(event));
       }
+
       for (const plugin of this.config.plugins || []) {
-        if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
-      }
+      if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
+    }
 
       this.service.send({ type: 'CAST_EVENT', payload: { event } });
 
