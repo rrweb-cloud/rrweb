@@ -206,6 +206,7 @@ export type playerConfig = {
     mode?: 'dot' | 'state';
     resolveAuto?: boolean;
     pack?: CursorPack;
+    click?: 'contract' | 'ripple';
   };
   mouseTail:
     | boolean
