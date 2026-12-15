@@ -62,6 +62,8 @@
   export let zoom = 1;
   export let trueZoom = 1;
   export let trueSize = false;
+  /** Whether the zoom is where features.zoom.start opened it. */
+  export let zoomAtStart = true;
   export let trueSizeMark = true;
   export let followCursor = true;
   export let zoomControl: typeof ZoomControl | undefined = undefined;
@@ -188,7 +190,7 @@
         : speedText(speed) === speedText(defaultSpeed)
           ? `${speed}×`
           : speedText(speed),
-    zoom: zoomChange(zoom, trueSize),
+    zoom: zoomChange(zoom, trueSize, zoomAtStart),
   } as Partial<Record<Panel, string>>;
   $: changedInMore = overflowItems
     .filter(({ icon }) => changed[icon])
@@ -458,6 +460,7 @@
       {zoom}
       {trueZoom}
       {trueSize}
+      {zoomAtStart}
       {trueSizeMark}
       {overflowTrigger}
       bind:followCursor
