@@ -351,7 +351,10 @@ export function magnify(value: number): ZoomSelection {
  * stays named with the zoom it shows, even when a limit or a large player
  * holds that zoom away from the recorded size.
  */
-export function zoomChange(zoom: number, trueSize: boolean): string | undefined {
+export function zoomChange(
+  zoom: number,
+  trueSize: boolean,
+): string | undefined {
   const percent = `${Math.round(zoom * 100)}%`;
   if (trueSize) return `True size · ${percent}`;
   return zoom === 1 ? undefined : percent;
