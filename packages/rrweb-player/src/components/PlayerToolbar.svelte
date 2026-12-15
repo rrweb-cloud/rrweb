@@ -16,6 +16,7 @@
     PlayerControls,
     PlayerIcons,
   } from '../features';
+  import { zoomChange } from '../features';
   import { keepSliderKeys, type Panel, type PanelState } from './control-panel';
   import type ZoomControl from './ZoomControl.svelte';
   export let recordingStartTime: boolean;
@@ -179,6 +180,7 @@
   $: changed = {
     // A speed that rounds to 1× still shows in full, so it never reads as 1×.
     speed: speed === 1 ? undefined : speedText(speed) === '1×' ? `${speed}×` : speedText(speed),
+    zoom: zoomChange(zoom, trueSize),
   } as Partial<Record<Panel, string>>;
   $: changedInMore = overflowItems
     .filter(({ icon }) => changed[icon])
