@@ -2555,7 +2555,9 @@ describe('player annotations', () => {
   it('marks the speed button while the speed is not 1×', async () => {
     const player = await mountToolbar({ speedOption: [0.5, 0.996, 1, 2] });
     const button = () =>
-      target.querySelector<HTMLElement>('.rr-toolbar__control[data-rr-panel="speed"]')!;
+      target.querySelector<HTMLElement>(
+        '.rr-toolbar__control[data-rr-panel="speed"]',
+      )!;
     const description = () => {
       const id = button().getAttribute('aria-describedby');
       return id ? target.querySelector(`#${id}`)?.textContent : null;
