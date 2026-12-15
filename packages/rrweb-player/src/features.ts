@@ -289,8 +289,8 @@ export function zoomSettings(zoom: PlayerFeatures['zoom']): ZoomSettings {
       zoom.start === 'true-size'
         ? { kind: 'true-size' }
         : typeof zoom.start === 'number' && Number.isFinite(zoom.start)
-          ? magnify(zoom.start)
-          : { kind: 'fit' },
+        ? magnify(zoom.start)
+        : { kind: 'fit' },
   };
 }
 
