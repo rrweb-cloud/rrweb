@@ -5,7 +5,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { pack } from '@rrweb/packer';
 import { tick } from 'svelte';
 import { retargetClosedRoot } from './closed-root';
-import { EventType, IncrementalSource } from '@rrweb/types';
+import { EventType, IncrementalSource, NodeType } from '@rrweb/types';
 import type { eventWithTime } from '@rrweb/types';
 import Player from '../src/Player.svelte';
 import PublicPlayer from '../src/main';
@@ -211,6 +211,28 @@ describe('player customization', () => {
       ),
     ).toBe(true);
     expect(player.getReplayer().getCurrentTime()).toBe(4000);
+  });
+
+  it('keeps the classic controls unless the host opts into the toolbar', async () => {
+    const player = await mount();
+    expect(target.querySelector('.rr-controller__btns')).not.toBeNull();
+    expect(
+      target.querySelectorAll('.rr-timeline .rr-timeline__time'),
+    ).toHaveLength(2);
+    expect(target.querySelector('.rr-toolbar')).toBeNull();
+    expect(target.querySelector('.rr-player--toolbar')).toBeNull();
+
+    player.$set({ features: { toolbar: true } });
+    await tick();
+    expect(target.querySelector('.rr-toolbar')).not.toBeNull();
+    expect(target.querySelector('.rr-controller__btns')).toBeNull();
+    expect(
+      target.querySelectorAll('.rr-timeline .rr-timeline__time'),
+    ).toHaveLength(0);
+    expect(target.querySelector('[role="timer"]')?.textContent).toMatch(
+      /00:00\s*\/\s*00:10/,
+    );
+    expect(target.querySelector('[aria-label="Back 10 seconds"]')).toBeNull();
   });
 
   it('describes configured jumps with their source and supports unsubscribing', async () => {
@@ -924,7 +946,7 @@ describe('player customization', () => {
   it('jumps within events appended in the same frame', async () => {
     const player = await mount({ features: { jump: {} } });
     player.goto(8000, false);
-    player.addEvent({
+    await player.addEvent({
       type: EventType.Custom,
       timestamp: start + 30000,
       data: { tag: 'late', payload: {} },
@@ -1335,6 +1357,7 @@ describe('player transport', () => {
         jump: { keyboard: 'player' },
         toolbar: true,
         download: true,
+        timeline: { compressInactive: true, seekPreview: true },
         zoom: {},
       },
     });
@@ -1352,6 +1375,8 @@ describe('player transport', () => {
     expect(target.querySelector('.rr-player--toolbar')).toBeNull();
     expect(target.querySelector('[aria-label="Download"]')).toBeNull();
     expect(target.querySelector('[aria-label="Zoom"]')).toBeNull();
+    expect(target.querySelector('.rr-inactive-period')).toBeNull();
+    expect(target.querySelector('.rr-progress--preview')).toBeNull();
   });
 
   it('leaves keys alone for an input in the closed root of a tabbable div', async () => {
@@ -2941,6 +2966,112 @@ describe('player annotations', () => {
     expect(target.querySelector('.rr-player__caption')?.textContent).toBe(
       'Added later',
     );
+  });
+
+  it('reprojects the paused playhead and exact markers after earlier events arrive', async () => {
+    const input = (offset: number): eventWithTime => ({
+      type: EventType.IncrementalSnapshot,
+      timestamp: start + offset,
+      data: {
+        source: IncrementalSource.Input,
+        id: 1,
+        text: '',
+        isChecked: false,
+      },
+    });
+    const custom = (offset: number, tag: string): eventWithTime => ({
+      type: EventType.Custom,
+      timestamp: start + offset,
+      data: { tag, payload: {} },
+    });
+    const player = await mount({
+      events: [
+        recording()[0],
+        {
+          type: EventType.FullSnapshot,
+          timestamp: start + 9000,
+          data: {
+            node: {
+              id: 1,
+              type: NodeType.Document,
+              childNodes: [
+                {
+                  id: 2,
+                  type: NodeType.Element,
+                  tagName: 'html',
+                  attributes: {},
+                  childNodes: [],
+                },
+              ],
+            },
+            initialOffset: { left: 0, top: 0 },
+          },
+        },
+        input(12000),
+        input(13543),
+        timelineMarker(13543, 'Mark'),
+        custom(72000, 'End'),
+      ],
+      features: { timeline: { compressInactive: true } },
+    });
+    const replayer = player.getReplayer();
+    // Happy DOM does not expose the sandboxed iframe through frameElement.
+    Object.defineProperty(replayer.iframe.contentWindow, 'frameElement', {
+      value: replayer.iframe,
+    });
+    player.goto(13543, false);
+    await tick();
+
+    const progress = vi.fn();
+    player.addEventListener('ui-update-progress', progress);
+    replayer.addEvent(custom(-2000, 'Earlier start'));
+    replayer.addEvent(custom(5000, 'inactive period'));
+    replayer.addEvent(input(7000));
+    replayer.addEvent(input(10500));
+    replayer.addEvent(input(21000));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await tick();
+
+    const track = target.querySelector<HTMLElement>('.rr-progress')!;
+    const idle = track.querySelectorAll<HTMLElement>('.rr-inactive-period');
+    expect(idle).toHaveLength(1);
+    expect(parseFloat(idle[0].style.left)).toBeCloseTo(80);
+    expect(parseFloat(idle[0].style.width)).toBeCloseTo(20);
+    const playhead = track.querySelector<HTMLElement>('.rr-progress__handler')!;
+    const annotation = track.querySelector<HTMLElement>(
+      '.rr-custom-event-container',
+    )!;
+    const tag = track.querySelector<HTMLElement>(
+      '[title="inactive period"]:not(.rr-inactive-period)',
+    )!;
+    const markerPosition = (80 * 15543) / 23000;
+    expect(parseFloat(annotation.style.left)).toBeCloseTo(markerPosition, 6);
+    expect(parseFloat(tag.style.left)).toBeCloseTo((80 * 7000) / 23000, 6);
+    expect(parseFloat(playhead.style.left)).toBeCloseTo(markerPosition, 6);
+    expect(progress).toHaveBeenLastCalledWith({ payload: 15543 / 74000 });
+
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 1000, 12),
+    );
+    track.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: 900 }),
+    );
+    expect(replayer.getCurrentTime()).toBeCloseTo(48500, 6);
+    click('.rr-custom-event');
+    expect(replayer.getCurrentTime()).toBe(15543);
+  });
+
+  it('refreshes timeline metadata once for a synchronous batch from both append APIs', async () => {
+    const player = await mount();
+    const replayer = player.getReplayer();
+    const metadata = vi.spyOn(replayer, 'getMetaData');
+    player.addEvent(timelineMarker(15000, 'One'));
+    replayer.addEvent(timelineMarker(20000, 'Two'));
+    player.addEvent(timelineMarker(25000, 'Three'));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await tick();
+    expect(target.querySelectorAll('.rr-custom-event')).toHaveLength(4);
+    expect(metadata).toHaveBeenCalledTimes(1);
   });
 
   async function expectPausedCaptionUpdate(
