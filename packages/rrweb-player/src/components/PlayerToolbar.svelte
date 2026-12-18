@@ -15,7 +15,9 @@
     PlayerControls,
     PlayerIcons,
   } from '../features';
-  import type { Panel, PanelState } from './control-panel';
+  import { zoomChange } from '../features';
+  import { keepSliderKeys, type Panel, type PanelState } from './control-panel';
+  import type ZoomControl from './ZoomControl.svelte';
   import { formatTime } from '../utils';
   export let recordingStartTime: boolean;
   export let jumpButtons: 'off' | 'on';
@@ -39,6 +41,15 @@
   export let hasAnnotations: boolean;
   export let startedAt: number;
   export let recordingTimeZone: string | undefined = undefined;
+  export let maxZoom = 1;
+  export let zoom = 1;
+  export let trueZoom = 1;
+  export let trueSize = false;
+  /** Whether the zoom is where features.zoom.start opened it. */
+  export let zoomAtStart = true;
+  export let trueSizeMark = true;
+  export let followCursor = true;
+  export let zoomControl: typeof ZoomControl | undefined = undefined;
   const dispatch = createEventDispatcher();
   let panel: PanelState = { kind: 'closed' };
   let toolbarElement: HTMLDivElement;
@@ -48,6 +59,7 @@
   // the menu itself.
   const overflowPanels = [
     { icon: 'speed', label: 'Playback speed' },
+    { icon: 'zoom', label: 'Zoom' },
     { icon: 'download', label: 'Download' },
   ] as const;
   let collapsed = false;
@@ -141,6 +153,7 @@
     jump: jumpButtons === 'on' && controls.jump !== false,
     time: controls.time !== false,
     speed: controls.speed !== false,
+    zoom: !!zoomControl && maxZoom > 1 && controls.zoom !== false,
     settings: showReplaySwitches,
     download: controls.download !== false && (downloadJson || downloadLinks.length > 0),
     fullscreen: controls.fullscreen !== false,
@@ -156,6 +169,7 @@
         : speedText(speed) === speedText(defaultSpeed)
           ? `${speed}×`
           : speedText(speed),
+    zoom: zoomChange(zoom, trueSize, zoomAtStart),
   } as Partial<Record<Panel, string>>;
   $: changedInMore = overflowItems
     .filter(({ icon }) => changed[icon])
@@ -189,11 +203,6 @@
       Math.abs(value - raw) < Math.abs(best - raw) ? value : best,
     );
     return Math.abs(nearest - raw) < 0.005 ? nearest : Number(raw.toFixed(2));
-  }
-  // The slider's own keys move it. Inside a closed shadow root, page
-  // shortcuts cannot see that the key came from a slider, so stop it here.
-  function keepSliderKeys(event: KeyboardEvent) {
-    if (/^(Arrow|Home$|End$|Page)/.test(event.key)) event.stopPropagation();
   }
   const jumpLabel = (direction: 'Back' | 'Forward', value: number) =>
     `${direction} ${value} ${value === 1 ? 'second' : 'seconds'}`;
@@ -369,6 +378,23 @@
     </div>
   </ControlPopover>
   {/if}
+  {#if show.zoom && zoomControl}
+    <svelte:component this={zoomControl}
+      {icons}
+      {container}
+      {switchId}
+      {maxZoom}
+      {zoom}
+      {trueZoom}
+      {trueSize}
+      {zoomAtStart}
+      {trueSizeMark}
+      {overflowTrigger}
+      bind:followCursor
+      bind:panel
+      on:zoom
+    />
+  {/if}
   {#if show.settings}
   <ControlPopover
     {icons}
@@ -542,62 +568,6 @@
     flex: 1;
     min-width: 0;
   }
-  .rr-control-value {
-    margin: 0 0 4px;
-    text-align: center;
-    font-size: 16px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .rr-control-range {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .rr-control-range button {
-    min-width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    background: var(--rr-subtle);
-  }
-  input[type='range'] {
-    min-width: 0;
-    flex: 1;
-    height: 32px;
-    margin: 0;
-    background: transparent;
-    accent-color: var(--rr-accent);
-    cursor: pointer;
-    -webkit-appearance: none;
-    appearance: none;
-  }
-  input[type='range']::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: 999px;
-    background: var(--rr-track);
-  }
-  input[type='range']::-moz-range-track {
-    height: 4px;
-    border-radius: 999px;
-    background: var(--rr-track);
-  }
-  input[type='range']::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 14px;
-    height: 14px;
-    margin-top: -5px;
-    border: 2px solid var(--rr-surface);
-    border-radius: 50%;
-    background: var(--rr-accent);
-  }
-  input[type='range']::-moz-range-thumb {
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--rr-surface);
-    border-radius: 50%;
-    background: var(--rr-accent);
-  }
-  /* One row of equal columns, however many presets the host passes. */
   .rr-speed-presets {
     display: grid;
     grid-auto-flow: column;
@@ -625,13 +595,6 @@
     margin-top: 4px;
     color: var(--rr-muted);
     font-size: 10px;
-  }
-  .rr-setting {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    cursor: pointer;
   }
   .rr-downloads {
     margin: 0;
