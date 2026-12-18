@@ -57,6 +57,10 @@
     );
   };
 
+  import { resolveCaptionStyle } from './caption-style';
+  import { nextCaptionLift } from './caption-lift';
+  import type { CaptionLift } from './caption-lift';
+  import type { CaptionSet } from './annotations';
   export let width: NonNullable<RRwebPlayerOptions['props']['width']>  = 1024;
   export let height: NonNullable<RRwebPlayerOptions['props']['height']> = 576;
   export let maxScale: NonNullable<RRwebPlayerOptions['props']['maxScale']> = 1;
@@ -83,6 +87,7 @@
   export let speed: NonNullable<RRwebPlayerOptions['props']['speed']> = 1;
   export let showController: NonNullable<RRwebPlayerOptions['props']['showController']> = true;
   export let showCaptions: NonNullable<RRwebPlayerOptions['props']['showCaptions']> = true;
+  export let captionStyle: NonNullable<RRwebPlayerOptions['props']['captionStyle']> = {};
   export let timelineMarkerColor: NonNullable<RRwebPlayerOptions['props']['timelineMarkerColor']> = 'rgb(73, 80, 246)';
   export let tags: NonNullable<RRwebPlayerOptions['props']['tags']> = {};
   // color of inactive periods indicator
@@ -104,7 +109,19 @@
       replayer.on('state-change', syncSkip);
     }
   }
-  let captionText: string | undefined;
+  let shownCaption: CaptionSet | undefined;
+  let captionsCovered = false;
+  $: caption = resolveCaptionStyle(captionStyle).style;
+  // A covered bottom caption stays raised until the active caption changes.
+  $: captionRow = caption.position.startsWith('top') ? 'top'
+    : ['left', 'center', 'right'].includes(caption.position) ? 'middle' : 'bottom';
+  let captionLift: CaptionLift = { kind: 'normal' };
+  $: captionLift = nextCaptionLift(
+    captionLift,
+    shownCaption,
+    captionsCovered,
+    captionRow === 'bottom',
+  );
 
   export const getMirror = () => replayer.getMirror();
 
@@ -513,6 +530,7 @@
 
   .rr-player__viewport {
     position: relative;
+    container: rrweb-player-viewport / size;
   }
 
   /* Keep clicks outside the overlay button available to the replay. */
@@ -595,7 +613,8 @@
   }
 
   .rr-player__caption {
-    bottom: 24px;
+    --rr-player-caption-inset: 24px;
+    bottom: var(--rr-player-caption-inset);
     position: absolute;
     left: 8%;
     right: 8%;
@@ -609,10 +628,43 @@
     border-radius: 6px;
     background: rgba(24, 29, 40, 0.94);
     color: #fff;
-    font: 16px/1.5 system-ui, sans-serif;
+    font: 1em/1.5 system-ui, sans-serif;
     text-align: center;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .rr-player__caption--top,
+  .rr-player__caption--raised {
+    top: var(--rr-player-caption-inset);
+    bottom: auto;
+  }
+
+  .rr-player__caption--middle {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+
+  .rr-player__caption--left {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .rr-player__caption--right {
+    margin-right: 0;
+    text-align: right;
+  }
+
+  @container rrweb-player-viewport (max-width: 480px) or (max-height: 320px) {
+    .rr-player__caption {
+      --rr-player-caption-inset: 8px;
+      max-height: 33%;
+      max-height: min(33%, calc(4lh + 8px));
+      padding: 4px 8px;
+      font-size: clamp(14px, 0.875em, 18px);
+      line-height: 1.35;
+    }
   }
 
   .rr-player__frame {
@@ -696,9 +748,23 @@
         {skipping ? 'Skipping inactivity' : ''}
       </div>
     {/if}
-    <div role="status" aria-live="polite" aria-atomic="true">
-      {#if captionText !== undefined}
-        <div class="rr-player__caption">{captionText}</div>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      style:font-size={caption.fontSize ?? '16px'}
+    >
+      {#if shownCaption !== undefined}
+        <div
+          class="rr-player__caption"
+          class:rr-player__caption--raised={captionLift.kind === 'raised'}
+          class:rr-player__caption--top={captionRow === 'top'}
+          class:rr-player__caption--middle={captionRow === 'middle'}
+          class:rr-player__caption--left={caption.position.endsWith('left')}
+          class:rr-player__caption--right={caption.position.endsWith('right')}
+          style:color={caption.color}
+          style:background={caption.background}
+          style:text-shadow={caption.textShadow}>{shownCaption.text}</div>
       {/if}
     </div>
   </div>
@@ -724,7 +790,8 @@
       trueSizeMark={zoomOptions.kind === 'enabled' && zoomOptions.trueSizeMark}
       on:zoom={(event) => (selection = event.detail)}
       bind:followCursor
-      bind:captionText
+      bind:shownCaption
+      bind:captionsCovered
       bind:showCaptions
       {showController}
       {autoPlay}
