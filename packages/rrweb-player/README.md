@@ -185,7 +185,6 @@ while a mouse or pen is over the timeline. It follows the same mapping as the
 timeline, compression included. `seekPreview: { time: false }` shows the line
 without the time, for embeds where the recording's timing is beside the point.
 
-
 ### Toolbar
 
 `features.toolbar: true` replaces the classic button row with a compact
