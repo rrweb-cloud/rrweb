@@ -108,11 +108,13 @@ it.each([true, false])(
     player.play();
     await tick();
     expect(indicator()).not.toBeNull();
+    vi.advanceTimersByTime(200);
+    await tick();
     expect(player.getReplayer().getCurrentTime()).toBeGreaterThanOrEqual(
       pausedAt,
     );
 
-    vi.advanceTimersByTime(6000);
+    vi.advanceTimersByTime(5800);
     await tick();
     const replayer = player.getReplayer();
     expect(replayer.getCurrentTime()).toBeGreaterThanOrEqual(60000);
