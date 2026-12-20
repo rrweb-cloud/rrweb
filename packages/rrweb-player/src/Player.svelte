@@ -22,6 +22,7 @@
     PlayerControls,
     PlayerFeatures,
     PlayerIcons,
+    ToolbarAction,
     JumpEvent,
   } from './features';
   import { jumpSeconds, jumpSettings, toolbarSettings } from './features';
@@ -30,6 +31,7 @@
   $: toolbar = toolbarSettings(features?.toolbar);
   export let controls: PlayerControls = {};
   export let icons: PlayerIcons = {};
+  export let actions: ToolbarAction[] = [];
   export let recordingTimeZone: string | undefined = undefined;
   const jumpListeners = new Set<(event: JumpEvent) => unknown>();
   export const jump: RRwebPlayerExpose['jump'] = (direction) => {
@@ -579,6 +581,7 @@
       {toolbar}
       controlVisibility={controls}
       {icons}
+      {actions}
       {recordingTimeZone}
       fullscreen={display.kind === 'fullscreen'}
       on:ui-jump={({ detail }) => [...jumpListeners].forEach(listener => listener(detail))}

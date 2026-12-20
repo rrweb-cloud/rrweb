@@ -239,7 +239,7 @@ features: {
 },
 ```
 
-Two props adjust the toolbar. Neither does anything without it.
+Three props adjust the toolbar. None does anything without it.
 
 - `controls` leaves out the controls set to `false`: `play`, `jump`, `time`,
   `speed`, `settings`, `download` and `fullscreen`.
@@ -250,6 +250,13 @@ Two props adjust the toolbar. Neither does anything without it.
   `enter-fullscreen` and `exit-fullscreen`. Create the SVG with `document`,
   which may be the player's own, and give it a size: the built-in icons are
   16 pixels.
+- `actions` adds the host's own buttons, before Fullscreen. Each action has an
+  `id`, a `label` for its name and tooltip, an `icon` function like the ones in
+  `icons` (it receives `{ document }`), and `onActivate`. The player calls
+  `onActivate` with the element to anchor the host's own popup to: the action's
+  button, or the More replay controls button when the toolbar has folded the
+  action into that menu. Set `expanded: true` while the host's popup is open,
+  so the button reports it.
 
 ```js
 new rrwebPlayer({
@@ -275,7 +282,22 @@ new rrwebPlayer({
 });
 ```
 
-Both can be changed later with `player.$set`.
+All three can be changed later with `player.$set`.
+
+```js
+const share = {
+  id: 'share',
+  label: 'Share this replay',
+  icon: shareIcon,
+  onActivate: (anchor) => openSharePopup(anchor),
+};
+const player = new rrwebPlayer({
+  target: document.body,
+  props: { events, features: { toolbar: true }, actions: [share] },
+});
+// While the popup is open:
+player.$set({ actions: [{ ...share, expanded: true }] });
+```
 
 The built-in toolbar icons come from [Lucide](https://lucide.dev) (ISC
 license, see `LICENSE-lucide`).

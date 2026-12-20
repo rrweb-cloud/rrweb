@@ -14,6 +14,7 @@
     DownloadSettings,
     PlayerControls,
     PlayerIcons,
+    ToolbarAction,
   } from '../features';
   import type { Panel, PanelState } from './control-panel';
   import { formatTime } from '../utils';
@@ -23,6 +24,7 @@
   export let download: DownloadSettings;
   export let controls: PlayerControls = {};
   export let icons: PlayerIcons = {};
+  export let actions: ToolbarAction[] = [];
   export let seconds = 10;
   export let fullscreen = false;
   export let container: HTMLElement;
@@ -126,6 +128,26 @@
       });
   }
 
+  const drawActionIcon: Action<HTMLElement, ToolbarAction['icon']> = (
+    host,
+    render,
+  ) => {
+    function update(next: ToolbarAction['icon']) {
+      const svg = next({ document: host.ownerDocument });
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      host.replaceChildren(svg);
+    }
+    update(render);
+    return { update };
+  };
+
+  function activateFromMore(action: ToolbarAction) {
+    const anchor = moreTrigger;
+    flushSync(() => (panel = { kind: 'closed' }));
+    if (anchor) action.onActivate(anchor);
+  }
+
   function openFromMore(icon: Panel) {
     flushSync(() => (panel = { kind: 'pinned', panel: icon }));
     toolbarElement
@@ -161,8 +183,11 @@
     .filter(({ icon }) => changed[icon])
     .map(({ icon, label }) => `${label} ${changed[icon]}`)
     .join(', ');
-  $: showMore = collapsed && (showReplaySwitches || overflowItems.length > 0);
-  $: visible = showMore || Object.values(show).some(Boolean);
+  $: showMore =
+    collapsed &&
+    (showReplaySwitches || overflowItems.length > 0 || actions.length > 0);
+  $: visible =
+    showMore || Object.values(show).some(Boolean) || actions.length > 0;
   $: if (
     panel.kind !== 'closed' &&
     (!(panel.panel === 'more' ? showMore : show[panel.panel]) ||
@@ -290,7 +315,7 @@
         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <path d="M4 6h16M4 12h16M4 18h16" />
       </svg>
-      {#if overflowItems.length}
+      {#if overflowItems.length || actions.length}
         <ul class="rr-more-controls">
           {#each overflowItems as { icon, label } (icon)}
             <li>
@@ -304,6 +329,20 @@
                 <ControlIcon {icons} name={icon} />
                 {label}
                 {#if changed[icon]}<span class="rr-more-value">{changed[icon]}</span>{/if}
+              </button>
+            </li>
+          {/each}
+          {#each actions as action (action.id)}
+            <li>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                data-rr-overflow-action={action.id}
+                on:mousedown|preventDefault
+                on:click={() => activateFromMore(action)}
+              >
+                <span class="rr-action-icon" use:drawActionIcon={action.icon}></span>
+                {action.label}
               </button>
             </li>
           {/each}
@@ -411,6 +450,22 @@
     </ul>
   </ControlPopover>
   {/if}
+  {#each actions as action (action.id)}
+    <button
+      type="button"
+      class="rr-toolbar__control"
+      aria-label={action.label}
+      title={action.label}
+      aria-haspopup="dialog"
+      aria-expanded={action.expanded ?? false}
+      data-rr-action={action.id}
+      data-rr-overflowed={collapsed ? '' : undefined}
+      aria-hidden={collapsed ? 'true' : undefined}
+      tabindex={collapsed ? -1 : undefined}
+      on:click={(event) => action.onActivate(event.currentTarget)}
+      ><span class="rr-action-icon" use:drawActionIcon={action.icon}></span></button
+    >
+  {/each}
   {#if show.fullscreen}
     <button
       type="button"
@@ -450,6 +505,12 @@
   .rr-toolbar:global(.measuring) :global(button[data-rr-panel='more']) {
     position: absolute;
     inset-inline-start: 0;
+  }
+  .rr-action-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
   }
   .rr-more-controls {
     list-style: none;
