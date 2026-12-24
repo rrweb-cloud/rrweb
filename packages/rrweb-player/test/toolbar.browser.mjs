@@ -110,6 +110,8 @@ const routes = new Map([
   ],
   ['/classic', page('', styleOf(dashboard))],
   ['/narrow', page('features:{toolbar:true,jump:{}},width:260,height:200')],
+  ['/wide-zoom', page('features:{toolbar:true,jump:{},zoom:{}}')],
+  ['/narrow-zoom', page('features:{toolbar:true,jump:{},zoom:{}},width:260,height:200')],
   ['/tiny', page('features:{toolbar:true,jump:{}},width:160,height:120')],
   // The toolbar sits about 100px from the top of the viewport.
   ['/mid', page('features:{toolbar:true}', 'position:absolute;top:-330px;left:0')],
@@ -144,7 +146,9 @@ try {
       await themeTokens(browser);
       await speedPresets(browser);
       await overflowMenu(browser);
+      await foldedZoom(browser);
       await changedMarks(browser);
+      await changedMarksAcrossResize(browser);
       await changedMarkInForcedColors(browser);
       await popupPlacement(browser);
       console.log(`${name}: passed`);
@@ -441,6 +445,34 @@ async function popupPlacement(browser) {
   await tab.close();
 }
 
+// Folded into the More menu, zoom opens from it, and its keyboard shortcut
+// lights the More button since the zoom button is hidden.
+async function foldedZoom(browser) {
+  const tab = await open(browser, '/narrow-zoom');
+  const more = tab.locator('button[data-rr-panel="more"]');
+  await more.waitFor();
+  await tab.locator('.rr-player').focus();
+  await tab.keyboard.press('=');
+  assert.ok(
+    await more.evaluate((button) => button.getAnimations().length > 0),
+    'the zoom shortcut did not light the More button',
+  );
+  await more.click();
+  await tab.getByRole('dialog', { name: 'More replay controls' }).getByRole('button', { name: 'Zoom' }).click();
+  await tab.getByRole('dialog', { name: 'Zoom' }).waitFor();
+  // The zoom key above left Fit, so More and the zoom row are marked.
+  assert.equal(
+    await more.evaluate((button) => getComputedStyle(button, '::after').content),
+    '""',
+  );
+  await more.click();
+  assert.match(
+    await tab.locator('[data-rr-overflow-panel="zoom"]').innerText(),
+    /Zoom\s*119%/,
+  );
+  await tab.close();
+}
+
 // A speed away from 1× marks its button with the accent and a dot, and
 // once speed folds into the More menu, the More button and its row.
 async function changedMarks(browser) {
@@ -470,6 +502,55 @@ async function changedMarks(browser) {
   await more.click();
   const row = tab.locator('[data-rr-overflow-panel="speed"]');
   assert.match(await row.innerText(), /Playback speed\s*2×/);
+  await tab.close();
+}
+
+// One player keeps its marks as the toolbar folds and unfolds: More stays
+// marked while any folded setting is away from its default.
+async function changedMarksAcrossResize(browser) {
+  const tab = await open(browser, '/wide-zoom');
+  const marked = (selector) =>
+    tab.locator(selector).evaluate((element) => element.hasAttribute('data-rr-changed'));
+  const speed = '.rr-toolbar__control[data-rr-panel="speed"]';
+  const zoom = '.rr-toolbar__control[data-rr-panel="zoom"]';
+  const more = 'button[data-rr-panel="more"]';
+  await tab.evaluate(() => {
+    window.player.setSpeed(2);
+    window.player.setZoom(1.5);
+  });
+  assert.ok(await marked(speed));
+  assert.ok(await marked(zoom));
+  await tab.evaluate(() => window.player.$set({ width: 260, height: 200 }));
+  await tab.locator(more).waitFor();
+  assert.ok(await marked(more));
+  await tab.evaluate(() => window.player.setSpeed(1));
+  assert.ok(await marked(more), 'More lost its mark while zoom is still changed');
+  await tab.evaluate(() => window.player.trueSize());
+  await tab.locator(more).click();
+  assert.match(
+    await tab.locator('[data-rr-overflow-panel="zoom"]').innerText(),
+    /Zoom\s*True size · \d+%/,
+  );
+  await tab.keyboard.press('Escape');
+  await tab.evaluate(() => window.player.fit());
+  await tab.waitForFunction(
+    (selector) => !document.querySelector(selector)?.hasAttribute('data-rr-changed'),
+    more,
+  );
+  await tab.evaluate(() => {
+    window.player.setSpeed(2);
+    window.player.setZoom(1.5);
+  });
+  await tab.evaluate(() => window.player.$set({ width: 800, height: 400 }));
+  await tab.locator(more).waitFor({ state: 'detached' });
+  assert.ok(await marked(speed));
+  assert.ok(await marked(zoom), 'zoom lost its mark when the toolbar unfolded');
+  assert.equal(
+    await tab.locator(zoom).evaluate((button) =>
+      button.getRootNode().getElementById(button.getAttribute('aria-describedby'))?.textContent,
+    ),
+    '150%',
+  );
   await tab.close();
 }
 

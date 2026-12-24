@@ -1242,7 +1242,9 @@ describe('player transport', () => {
 
     expect(surface.getAttribute('aria-label')).toBe('Live replay');
     expect(surface.disabled).toBe(true);
+    const play = vi.spyOn(player.getReplayer(), 'play');
     surface.click();
+    expect(play).not.toHaveBeenCalled();
     expect(player.getReplayer().service.state.matches('live')).toBe(true);
   });
 
@@ -1333,11 +1335,14 @@ describe('player transport', () => {
         toolbar: true,
         download: true,
         timeline: { compressInactive: true, seekPreview: true },
+        zoom: {},
       },
     });
     expect(
       target.querySelector('[aria-label="Forward 10 seconds"]'),
     ).not.toBeNull();
+    expect(target.querySelector('[aria-label="Download"]')).not.toBeNull();
+    expect(target.querySelector('[aria-label="Zoom"]')).not.toBeNull();
     player.$set({ features: undefined });
     await tick();
     expect(
@@ -1346,6 +1351,7 @@ describe('player transport', () => {
     expect(target.querySelector<HTMLElement>('.rr-player')!.tabIndex).toBe(-1);
     expect(target.querySelector('.rr-player--toolbar')).toBeNull();
     expect(target.querySelector('[aria-label="Download"]')).toBeNull();
+    expect(target.querySelector('[aria-label="Zoom"]')).toBeNull();
     expect(target.querySelector('.rr-inactive-period')).toBeNull();
     expect(target.querySelector('.rr-progress--preview')).toBeNull();
   });
