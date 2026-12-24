@@ -23,11 +23,8 @@
   export let position: string;
   export let dismissalVersion = 0;
 
-  const dispatch = createEventDispatcher<{ seek: void; cover: boolean }>();
+  const dispatch = createEventDispatcher<{ seek: void }>();
   let dismissed = false;
-  let hovered = false;
-  let focused = false;
-  $: dispatch('cover', (hovered || focused) && !dismissed);
   let marker: HTMLButtonElement;
   let panel: HTMLDivElement;
   $: if (dismissalVersion) dismiss();
@@ -44,16 +41,7 @@
 
 </script>
 
-<!-- Hover is tracked only to report the panel covering captions; the button is the control. -->
-<!-- svelte-ignore a11y-no-static-element-interactions -->
-<div
-  class="rr-custom-event-container"
-  style:left={position}
-  on:mouseenter={() => (hovered = true)}
-  on:mouseleave={() => (hovered = false)}
-  on:focusin={() => (focused = true)}
-  on:focusout={() => (focused = false)}
->
+<div class="rr-custom-event-container" style:left={position}>
   <button
     bind:this={marker}
     type="button"

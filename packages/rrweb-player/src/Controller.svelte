@@ -1301,9 +1301,7 @@
               text={event.timelineMarkerText}
               background={event.background}
               position={event.position}
-              disabled={speedState === 'skipping'}
               on:seek={() => goto(event.timeOffset)}
-              on:focus-timeline={() => progressSlider.focus()}
             />
             {/if}
           {:else}
@@ -1425,9 +1423,8 @@
       {/if}
       {#each speedOption as s}
         <button
-          class:active={s === speed && speedState !== 'skipping'}
+          class:active={s === speed}
           on:click={() => setSpeed(s)}
-          disabled={speedState === 'skipping'}
         >
           {s}x
         </button>
@@ -1447,7 +1444,6 @@
       <Switch
         id="skip"
         bind:checked={skipInactive}
-        disabled={speedState === 'skipping'}
         label="skip inactive"
       />
       <button on:click={() => dispatch('fullscreen')}>
