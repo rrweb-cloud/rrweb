@@ -70,4 +70,6 @@ export type {
   PlayerIconName,
   PlayerIconContext,
   JumpEvent,
+  ToolbarAction,
+  ToolbarActionIconContext,
 } from './features';
