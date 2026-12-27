@@ -454,6 +454,7 @@
     <button
       type="button"
       class="rr-toolbar__control"
+      class:active={action.expanded}
       aria-label={action.label}
       title={action.label}
       aria-haspopup="dialog"

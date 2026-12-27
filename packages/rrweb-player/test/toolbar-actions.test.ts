@@ -99,10 +99,12 @@ describe('toolbar actions', () => {
   it('mirrors the expanded state the host sets', async () => {
     const player = await mount([share()]);
     expect(actionButton()!.getAttribute('aria-expanded')).toBe('false');
+    expect(actionButton()!.classList.contains('active')).toBe(false);
 
     player.$set({ actions: [share({ expanded: true })] });
     await tick();
     expect(actionButton()!.getAttribute('aria-expanded')).toBe('true');
+    expect(actionButton()!.classList.contains('active')).toBe(true);
   });
 
   it('keeps the row for the actions when every built-in control is hidden', async () => {
