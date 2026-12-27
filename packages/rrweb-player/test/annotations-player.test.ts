@@ -673,12 +673,15 @@ describe('player annotations', () => {
     const player = await mount();
     expect(target.querySelectorAll('.rr-custom-event')).toHaveLength(1);
     expect(target.querySelector('[title="annotation"]')).toBeNull();
+    const updated = new Promise((r) =>
+      player.getReplayer().on('events-updated', () => r(undefined)),
+    );
     player.addEvent({
       type: EventType.Annotation,
       timestamp: start + 7000,
       data: { type: 'caption', text: 123 } as never,
     });
-    await Promise.resolve();
+    await updated;
     await tick();
     await tick();
     player.goto(7000, false);
