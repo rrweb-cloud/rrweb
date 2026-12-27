@@ -89,6 +89,7 @@
   import type { PlayerModules } from './types';
   import { scaleForTimelineIndex } from './recording-timeline';
   import { compressionOption, seekPreviewOption } from './timeline-options';
+  import type { CaptionSet } from './annotations';
   import { createTimelineIndex } from './timeline-index';
 
   import {
@@ -174,8 +175,10 @@
   const updateTimeline = createTimelineIndex();
   let inactiveThreshold = replayer.config.inactivePeriodThreshold;
   let timeline = updateTimeline(replayer.events, inactiveThreshold);
-  export let captionText: string | undefined = undefined;
-  let activeCaptionText: string | undefined;
+  export let shownCaption: CaptionSet | undefined = undefined;
+  // Whether an open timeline marker panel covers the bottom of the replay.
+  export let captionsCovered = false;
+  let activeCaption: CaptionSet | undefined;
   // The toolbar switch covers captions and timeline notes. Classic controls always show
   // notes.
   let toolbarAnnotations: 'follow-captions' | 'hidden-by-toolbar' =
@@ -183,9 +186,9 @@
   $: toolbarShowsAnnotations =
     showCaptions && toolbarAnnotations === 'follow-captions';
   $: markersShown = toolbar.kind === 'classic' || toolbarShowsAnnotations;
-  $: captionText = showCaptions && markersShown ? activeCaptionText : undefined;
+  $: shownCaption = showCaptions && markersShown ? activeCaption : undefined;
   // Index changes and seeks reconcile state; playback updates come from annotation events.
-  $: activeCaptionText = resolveCaption(timeline);
+  $: activeCaption = resolveCaption(timeline);
 
   let captionUpdatePending = false;
 
@@ -209,11 +212,15 @@
 
   function resolveCaption(index: ReturnType<typeof updateTimeline>) {
     captionUpdatePending = false;
-    return getActiveCaption(index.captions, Math.max(0, playhead()))?.text;
+    return getActiveCaption(index.captions, Math.max(0, playhead()));
   }
 
   function restoreCaption(index: ReturnType<typeof updateTimeline>) {
-    activeCaptionText = resolveCaption(index);
+    const next = resolveCaption(index);
+    // Svelte treats every object assignment as a change, and Player updates
+    // on each one; playback ticks must not reach it.
+    if (next?.start !== activeCaption?.start || next?.text !== activeCaption?.text)
+      activeCaption = next;
   }
 
   // A streamed annotation can be cast before the event list includes it.
@@ -349,6 +356,19 @@
       ? `${scale.timeToPosition(marker.timestamp - timeline.start) * 100}%`
       : `${position(timeline.start, timeline.end, marker.timestamp)}%`,
   }));
+
+  // Removing a marker also clears its contribution to caption coverage.
+  let coveringMarkers = new Set<CustomEvent>();
+  $: customEvents, resetCovering();
+  function resetCovering() {
+    coveringMarkers = new Set();
+    captionsCovered = false;
+  }
+  function setCovering(marker: CustomEvent, covering: boolean) {
+    if (covering) coveringMarkers.add(marker);
+    else coveringMarkers.delete(marker);
+    captionsCovered = coveringMarkers.size > 0;
+  }
 
   const loopTimer = () => {
     stopTimer();
@@ -1296,6 +1316,7 @@
           {#if event.timelineMarkerText}
             {#if markersShown}
             <CustomEventMarker
+              on:cover={(cover) => setCovering(event, cover.detail)}
               dismissalVersion={timelineMarkerDismissalVersion}
               name={event.name}
               text={event.timelineMarkerText}
