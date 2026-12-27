@@ -29,6 +29,8 @@
 
 <script lang="ts">
   import type { playerMetaData } from '@rrweb/types';
+  import { MouseInteractions } from '@rrweb/types';
+  import { provideReplayFocus } from './components/replay-focus';
   import type { Replayer, SpeedMachineState } from '@rrweb/replay';
   import {
     onMount,
@@ -41,12 +43,28 @@
   import { pauseBars, pauseCutouts } from './components/pause-icon';
   import CustomEventMarker from './components/CustomEventMarker.svelte';
   import { parseAnnotationEvent, getActiveCaption } from './annotations';
-  import type { CaptionSet } from './annotations';
+  import defaultModules from './advanced-features';
+  import type { PlayerModules } from './types';
   import { createTimelineIndex } from './timeline-index';
 
-  import { jumpSettings, type PlayerFeatures, type JumpEvent } from './features';
+  import {
+    downloadFileName,
+    downloadSettings,
+    jumpSettings,
+    type ToolbarSettings,
+    type PlayerControls,
+    type PlayerFeatures,
+    type PlayerIcons,
+    type JumpEvent,
+  } from './features';
   export let features: PlayerFeatures = {};
-  export let playerElement: HTMLElement | undefined = undefined;
+  export let modules: PlayerModules = defaultModules;
+  export let toolbar: ToolbarSettings = { kind: 'classic' };
+  let toolbarVisible = true;
+  export let controllerHeight = 80;
+  $: controllerHeight = (toolbar.kind === 'compact' && !toolbarVisible ? 36 : 80);
+  $: downloads = downloadSettings(features?.download);
+  export let playerElement: HTMLElement;
   $: jumpOptions = jumpSettings(features?.jump);
   $: seconds = jumpOptions.interval.seconds;
 
@@ -68,33 +86,73 @@
     registration = { kind: 'registered', element };
   }
   $: register(playerElement);
+  export let controlVisibility: PlayerControls = {};
+  export let icons: PlayerIcons = {};
+  export let recordingTimeZone: string | undefined = undefined;
+
+  /**
+   * Saves the events the player holds, including any appended since it
+   * loaded, as a JSON file.
+   */
+  function downloadRecording() {
+    if (downloads.kind !== 'enabled' || downloads.json.kind !== 'on') return;
+    const fileName = downloadFileName(
+      downloads.json.fileName,
+      replayer.getMetaData().startTime,
+    );
+    const doc = playerElement?.ownerDocument ?? document;
+    const view = doc.defaultView ?? window;
+    const url = view.URL.createObjectURL(
+      new view.Blob([JSON.stringify(replayer.events)], {
+        type: 'application/json',
+      }),
+    );
+    const link = doc.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    // Let the browser start the download before the URL goes away.
+    view.setTimeout(() => view.URL.revokeObjectURL(url), 0);
+  }
   const dispatch = createEventDispatcher();
 
   export let replayer: Replayer;
   export let showCaptions = true;
   const updateTimeline = createTimelineIndex();
   let timeline = updateTimeline(replayer.events, replayer.config.inactivePeriodThreshold);
-  export let shownCaption: CaptionSet | undefined = undefined;
-  // Whether an open timeline marker panel covers the bottom of the replay.
-  export let captionsCovered = false;
-  let activeCaption: CaptionSet | undefined;
-  $: shownCaption = showCaptions ? activeCaption : undefined;
+  export let captionText: string | undefined = undefined;
+  let activeCaptionText: string | undefined;
+  // The toolbar switch covers captions and timeline notes. Classic controls always show
+  // notes.
+  let toolbarAnnotations: 'follow-captions' | 'hidden-by-toolbar' =
+    'follow-captions';
+  $: toolbarShowsAnnotations =
+    showCaptions && toolbarAnnotations === 'follow-captions';
+  $: markersShown = toolbar.kind === 'classic' || toolbarShowsAnnotations;
+  $: captionText = showCaptions && markersShown ? activeCaptionText : undefined;
   // Index changes and seeks reconcile state; playback updates come from annotation events.
-  $: activeCaption = resolveCaption(timeline);
+  $: activeCaptionText = resolveCaption(timeline);
 
   let captionUpdatePending = false;
 
   function resolveCaption(index: ReturnType<typeof updateTimeline>) {
     captionUpdatePending = false;
-    return getActiveCaption(index.captions, Math.max(0, replayer.getCurrentTime()));
+    return getActiveCaption(index.captions, Math.max(0, replayer.getCurrentTime()))?.text;
   }
 
   function restoreCaption(index: ReturnType<typeof updateTimeline>) {
-    const next = resolveCaption(index);
-    // Svelte treats every object assignment as a change, and Player updates
-    // on each one; playback ticks must not reach it.
-    if (next?.start !== activeCaption?.start || next?.text !== activeCaption?.text)
-      activeCaption = next;
+    activeCaptionText = resolveCaption(index);
+  }
+
+  // A streamed annotation can be cast before the event list includes it.
+  let castAnnotation: 'not-seen' | 'seen' = 'not-seen';
+  $: hasAnnotations =
+    castAnnotation === 'seen' ||
+    timeline.hasCaptions ||
+    timeline.markers.some((marker) => marker.text);
+
+  function detectAnnotation(event: unknown) {
+    if (parseAnnotationEvent(event)?.text) castAnnotation = 'seen';
   }
 
   function handleAnnotation(event: unknown) {
@@ -118,7 +176,12 @@
   export let autoPlay: boolean;
   export let skipInactive: boolean;
   export let speedOption: number[];
+  // Classic controls show the last speed chosen there. The toolbar follows the Replayer.
   export let speed = speedOption.length ? speedOption[0] : 1;
+  /** The speed the host set, which the toolbar treats as unchanged. */
+  export let defaultSpeed = 1;
+  let replaySpeed = replayer.config.speed;
+  export let fullscreen = false;
   export let tags: Record<string, string> = {};
   export let timelineMarkerColor = 'rgb(73, 80, 246)';
   export let inactiveColor: string;
@@ -188,19 +251,6 @@
     background: marker.tag === undefined ? timelineMarkerColor : tags[marker.tag] || 'rgb(73, 80, 246)',
     position: `${position(timeline.start, timeline.end, marker.timestamp)}%`,
   }));
-
-  // Removing a marker also clears its contribution to caption coverage.
-  let coveringMarkers = new Set<CustomEvent>();
-  $: customEvents, resetCovering();
-  function resetCovering() {
-    coveringMarkers = new Set();
-    captionsCovered = false;
-  }
-  function setCovering(marker: CustomEvent, covering: boolean) {
-    if (covering) coveringMarkers.add(marker);
-    else coveringMarkers.delete(marker);
-    captionsCovered = coveringMarkers.size > 0;
-  }
 
   let inactivePeriods: {
     name: string;
@@ -653,6 +703,9 @@
   }
 
   const handleProgressClick = (event: MouseEvent) => {
+    if (speedState === 'skipping') {
+      return;
+    }
     progressSlider.focus();
     const progressRect = progress.getBoundingClientRect();
     const x = event.clientX - progressRect.left;
@@ -679,6 +732,9 @@
         event.preventDefault();
         jumpWithKey(event.key);
       }
+      return;
+    }
+    if (speedState === 'skipping') {
       return;
     }
     let timeOffset: number;
@@ -739,8 +795,26 @@
     if (replayer.setConfig === observedSetConfig) replayer.setConfig = setConfig;
   });
 
+  // The replay announces a recorded focus just before it moves focus, and
+  // moves it only with triggerFocus on and a target that can take it.
+  let replayFocusMoving = false;
+  provideReplayFocus(() => replayFocusMoving);
+  function noteReplayFocus(payload: unknown) {
+    const { type, target } = payload as { type: MouseInteractions; target: Node };
+    if (
+      type !== MouseInteractions.Focus ||
+      !replayer.config.triggerFocus ||
+      typeof (target as HTMLElement).focus !== 'function'
+    )
+      return;
+    replayFocusMoving = true;
+    queueMicrotask(() => (replayFocusMoving = false));
+  }
+
   onMount(() => {
+    replayer.on('mouse-interaction', noteReplayFocus);
     replayer.on('annotation', handleAnnotation);
+    replayer.on('event-cast', detectAnnotation);
     replayer.on('start', restoreCaptionOnSeek);
     isAdvancing = replayer.isPlaying() && !replayer.isStalled();
     playingInUI = replayer.isPlaying();
@@ -750,6 +824,7 @@
       'state-change',
       (states) => {
         live = isLive();
+        replaySpeed = replayer.config.speed;
         playingInUI = replayer.isPlaying();
         const advancing = playingInUI && !replayer.isStalled();
         if (advancing !== isAdvancing) {
@@ -786,13 +861,17 @@
     }
   });
 
-  onDestroy(() => register(undefined));
+  onDestroy(() => {
+    replayer.off('mouse-interaction', noteReplayFocus);
+    register(undefined);
+  });
 
   onDestroy(() => {
     captionUpdatePending = false;
     replayer.off('annotation', handleAnnotation);
     replayer.off('start', restoreCaptionOnSeek);
     replayer.off('events-updated', updateMeta);
+    replayer.off('event-cast', detectAnnotation);
     replayer.pause();
     stopTimer();
   });
@@ -804,9 +883,30 @@
 />
 
 <style>
+  .rr-controller.rr-controller--toolbar {
+    background: var(--rrweb-player-bar, var(--rr-surface));
+    color: var(--rr-text);
+  }
+  /* The bar shows through the clear border, so a translucent bar stays even. */
+  .rr-controller--toolbar .rr-progress {
+    background: var(--rrweb-player-track, color-mix(in srgb, var(--rr-text) 24%, var(--rr-surface)));
+    background-clip: padding-box;
+    border-color: transparent;
+  }
+  .rr-controller--toolbar .rr-progress__step {
+    background: var(--rrweb-player-played, color-mix(in srgb, var(--rr-accent) 55%, var(--rr-surface)));
+  }
+  .rr-controller--toolbar .rr-progress__handler {
+    background: var(--rr-accent);
+    box-shadow: var(--rrweb-player-playhead-halo, none);
+  }
+  .rr-controller--toolbar .rr-progress__slider:focus-visible {
+    outline-color: var(--rr-focus);
+  }
+
   .rr-controller {
     width: 100%;
-    height: 80px;
+    height: var(--rr-controller-height);
     background: #fff;
     display: flex;
     flex-direction: column;
@@ -815,6 +915,12 @@
     border-radius: 0 0 5px 5px;
   }
 
+  .rr-timeline.rr-timeline--toolbar {
+    --rr-timeline-inset: 12px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 var(--rr-timeline-inset);
+  }
   .rr-timeline {
     width: 80%;
     display: flex;
@@ -915,11 +1021,14 @@
 </style>
 
 {#if showController}
-  <div class="rr-controller" bind:this={controls}>
-    <div class="rr-timeline">
-      <span class="rr-timeline__time">{formatTime(displayedTime)}</span>
+  <div class="rr-controller" class:rr-controller--toolbar={toolbar.kind === 'compact'} style:--rr-controller-height={controllerHeight + 'px'} bind:this={controls}>
+    <div class="rr-timeline" class:rr-timeline--toolbar={toolbar.kind === 'compact'}>
+      {#if toolbar.kind === 'classic'}
+        <span class="rr-timeline__time">{formatTime(displayedTime)}</span>
+      {/if}
       <div
         class="rr-progress"
+        class:disabled={speedState === 'skipping'}
         bind:this={progress}
         on:click={handleProgressClick}
         on:keydown={handleProgressKeydown}
@@ -935,6 +1044,7 @@
           aria-valuemax={Math.floor(meta.totalTime / 1000) * 1000}
           aria-valuenow={accessibleTime}
           aria-valuetext={`${formatTime(accessibleTime)} of ${formatTime(meta.totalTime)}`}
+          aria-disabled={speedState === 'skipping'}
           on:keydown={handleProgressKeydown}
         />
         <div
@@ -950,15 +1060,18 @@
         {/each}
         {#each customEvents as event}
           {#if event.timelineMarkerText}
+            {#if markersShown}
             <CustomEventMarker
-              on:cover={(cover) => setCovering(event, cover.detail)}
               dismissalVersion={timelineMarkerDismissalVersion}
               name={event.name}
               text={event.timelineMarkerText}
               background={event.background}
               position={event.position}
+              disabled={speedState === 'skipping'}
               on:seek={() => goto(event.timeOffset)}
+              on:focus-timeline={() => progressSlider.focus()}
             />
+            {/if}
           {:else}
             <div
               title={event.name}
@@ -971,8 +1084,47 @@
 
         <div class="rr-progress__handler" style="left: {percentage}" />
       </div>
-      <span class="rr-timeline__time">{formatTime(meta.totalTime)}</span>
+      {#if toolbar.kind === 'classic'}
+        <span class="rr-timeline__time">{formatTime(meta.totalTime)}</span>
+      {/if}
     </div>
+    {#if toolbar.kind === 'compact' && modules.toolbar}
+      <svelte:component this={modules.toolbar}
+        bind:visible={toolbarVisible}
+        recordingStartTime={toolbar.recordingStartTime}
+        jumpButtons={jumpOptions.buttons}
+        jumpShortcuts={jumpOptions.keyboard !== 'off' && !live}
+        download={downloads}
+        startedAt={meta.startTime}
+        {recordingTimeZone}
+        controls={controlVisibility}
+        {icons}
+        {seconds}
+        {fullscreen}
+        container={playerElement}
+        currentTime={displayedTime}
+        totalTime={meta.totalTime}
+        playing={playingInUI}
+        canJump={!live}
+        {hasAnnotations}
+        speed={replaySpeed}
+        {defaultSpeed}
+        {speedOption}
+        annotations={toolbarShowsAnnotations}
+        bind:skipInactive
+        on:toggle={toggle}
+        on:fullscreen={() => dispatch('fullscreen')}
+        on:download={downloadRecording}
+        on:speed={(event) => setSpeed(event.detail)}
+        on:annotations={(event) => {
+          toolbarAnnotations = event.detail
+            ? 'follow-captions'
+            : 'hidden-by-toolbar';
+          showCaptions = event.detail;
+        }}
+        on:jump={(event) => jump(event.detail < 0 ? -1 : 1)}
+      />
+    {:else}
     <div class="rr-controller__btns">
       <button type="button" data-rr-play aria-label={playingInUI ? 'Pause' : 'Play'}
         aria-keyshortcuts="Space" on:click={toggle}>
@@ -1029,8 +1181,9 @@
       {/if}
       {#each speedOption as s}
         <button
-          class:active={s === speed}
+          class:active={s === speed && speedState !== 'skipping'}
           on:click={() => setSpeed(s)}
+          disabled={speedState === 'skipping'}
         >
           {s}x
         </button>
@@ -1050,6 +1203,7 @@
       <Switch
         id="skip"
         bind:checked={skipInactive}
+        disabled={speedState === 'skipping'}
         label="skip inactive"
       />
       <button on:click={() => dispatch('fullscreen')}>
@@ -1078,5 +1232,6 @@
         </svg>
       </button>
     </div>
+    {/if}
   </div>
 {/if}
