@@ -55,6 +55,7 @@
     type PlayerControls,
     type PlayerFeatures,
     type PlayerIcons,
+    type ToolbarAction,
     type JumpEvent,
   } from './features';
   export let features: PlayerFeatures = {};
@@ -88,6 +89,7 @@
   $: register(playerElement);
   export let controlVisibility: PlayerControls = {};
   export let icons: PlayerIcons = {};
+  export let actions: ToolbarAction[] = [];
   export let recordingTimeZone: string | undefined = undefined;
 
   /**
@@ -1099,6 +1101,7 @@
         {recordingTimeZone}
         controls={controlVisibility}
         {icons}
+        {actions}
         {seconds}
         {fullscreen}
         container={playerElement}

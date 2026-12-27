@@ -63,6 +63,18 @@ export type PlayerIcons = Partial<
   Record<PlayerIconName, (context: PlayerIconContext) => SVGElement>
 >;
 
+export type ToolbarActionIconContext = {
+  document: Document;
+};
+
+export type ToolbarAction = {
+  id: string;
+  label: string;
+  icon: (context: ToolbarActionIconContext) => SVGElement;
+  onActivate: (anchor: HTMLElement) => void;
+  expanded?: boolean;
+};
+
 export type ToolbarSettings =
   | { kind: 'classic' }
   | { kind: 'compact'; recordingStartTime: boolean };

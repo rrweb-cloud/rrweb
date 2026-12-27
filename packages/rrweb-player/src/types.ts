@@ -48,6 +48,7 @@ import type {
   PlayerFeatures,
   PlayerIcons,
   JumpEvent,
+  ToolbarAction,
 } from './features';
 
 export type PlayerModules = {
@@ -81,6 +82,7 @@ export type RRwebPlayerOptions = {
      * @defaultValue `{}`
      */
     icons?: PlayerIcons;
+    actions?: ToolbarAction[];
     /**
      * The recorded user's IANA time zone, such as `'America/New_York'`. With
      * the toolbar, hovering or focusing the time shows when the recording
@@ -191,6 +193,7 @@ export type RRwebPlayerExpose = {
         | 'showPlayOverlay'
         | 'controls'
         | 'icons'
+        | 'actions'
         | 'recordingTimeZone'
       >
     >,
