@@ -626,6 +626,7 @@ describe('Replayer', () => {
       mouse: { style: {} },
       drawMouseTail,
       hoverElements: () => undefined,
+      scheduleCursor: () => undefined,
     };
     (
       Replayer.prototype as unknown as {
@@ -635,7 +636,7 @@ describe('Replayer', () => {
     expect(drawMouseTail).toHaveBeenCalled();
   });
 
-  it('passes added events to the smoothing after the player takes them', () => {
+  it('passes added events to the smoothing after the player takes them', async () => {
     const order: string[] = [];
     const first = move(1000, 1, 100);
     const added = move(1200, 2, 200);
@@ -647,6 +648,12 @@ describe('Replayer', () => {
       isStalled: () => false,
       registerEvent: () => order.push('registered'),
       getCastFn: () => () => undefined,
+      isUserInteraction: () => false,
+      pendingEvents: [] as eventWithTime[],
+      injectEvents: Replayer.prototype.injectEvents,
+      applyEvent: (Replayer.prototype as unknown as { applyEvent: unknown })
+        .applyEvent,
+      emitter: { emit: () => undefined },
       timer: {},
       smooth: {
         added: (event: unknown) =>
@@ -657,11 +664,12 @@ describe('Replayer', () => {
       timer: {
         isActive: () => true,
         addAction: () => order.push('scheduled'),
+        nextStallActionDelay: () => null,
       },
     });
     vi.stubGlobal('requestAnimationFrame', () => 0);
     vi.stubGlobal('cancelAnimationFrame', () => undefined);
-    Replayer.prototype.addEvent.call(fake, added);
+    await Replayer.prototype.addEvent.call(fake, added);
     expect(order).toEqual(['registered', 'scheduled', 'added']);
   });
 });
