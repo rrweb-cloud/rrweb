@@ -948,11 +948,15 @@ export class Replayer {
   };
 
   public enableInteract() {
+    this.iframe.removeAttribute('aria-hidden');
+    this.iframe.removeAttribute('tabindex');
     this.iframe.setAttribute('scrolling', 'auto');
     this.iframe.style.pointerEvents = 'auto';
   }
 
   public disableInteract() {
+    this.iframe.setAttribute('aria-hidden', 'true');
+    this.iframe.tabIndex = -1;
     this.iframe.setAttribute('scrolling', 'no');
     this.iframe.style.pointerEvents = 'none';
   }
@@ -1016,6 +1020,7 @@ export class Replayer {
       });
       this.UNSAFE_replayCanvas = false;
     }
+    this.iframe.title = 'Recorded session';
     // hide iframe before first meta event
     this.iframe.style.display = 'none';
     this.disableInteract();
